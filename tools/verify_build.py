@@ -32,12 +32,15 @@ ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 FORBIDDEN_AXIOM_MARKERS = ("sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler")
 SHORTCUT_PATTERN = re.compile(r"\b(?:sorry|axiom|native_decide)\b|maxHeartbeats\s+0")
 THEOREM_PATTERN = re.compile(
-    r"^\s*(?:private\s+)?(?:noncomputable\s+)?theorem\s+([A-Za-z0-9_.'!?]+)", re.MULTILINE
+    r"^\s*(?:noncomputable\s+)?theorem\s+([A-Za-z0-9_.'!?]+)"
 )
+NAMESPACE_PATTERN = re.compile(r"^\s*namespace\s+([A-Za-z0-9_.]+)")
+END_NAMESPACE_PATTERN = re.compile(r"^\s*end\s+([A-Za-z0-9_.]+)")
 
 
 def strip_lean_comments(text: str) -> str:
-    """Elimina comentarios de linea y de bloque (anidados) de codigo Lean."""
+    """Elimina comentarios de linea y bloque (anidados), sustituyendo bloques por espacio
+    y preservando los saltos de linea para mantener exactos los numeros de linea."""
     result: list[str] = []
     index = 0
     length = len(text)
@@ -50,6 +53,8 @@ def strip_lean_comments(text: str) -> str:
             index = newline
             continue
         if text.startswith("/-", index):
+            if depth == 0:
+                result.append(" ")
             depth += 1
             index += 2
             continue
@@ -59,8 +64,43 @@ def strip_lean_comments(text: str) -> str:
             continue
         if depth == 0:
             result.append(text[index])
+        elif text[index] == "\n":
+            result.append("\n")
         index += 1
     return "".join(result)
+
+
+def collect_eslaw_theorems(root: str) -> list[str]:
+    """Recolecta los nombres cualificados de todos los teoremas publicos de ``EsLaw/*``."""
+    eslaw_dir = os.path.join(root, "EsLaw")
+    if not os.path.isdir(eslaw_dir):
+        return []
+    theorems: list[str] = []
+    for current, _dirs, files in os.walk(eslaw_dir):
+        for name in sorted(files):
+            if not name.endswith(".lean"):
+                continue
+            path = os.path.join(current, name)
+            with open(path, "r", encoding="utf-8") as handle:
+                code = strip_lean_comments(handle.read())
+            ns_stack: list[str] = []
+            for line in code.splitlines():
+                ns_match = NAMESPACE_PATTERN.match(line)
+                if ns_match:
+                    ns_stack.extend(ns_match.group(1).split("."))
+                    continue
+                end_match = END_NAMESPACE_PATTERN.match(line)
+                if end_match:
+                    parts = end_match.group(1).split(".")
+                    if len(ns_stack) >= len(parts) and ns_stack[-len(parts):] == parts:
+                        del ns_stack[-len(parts):]
+                    continue
+                thm_match = THEOREM_PATTERN.match(line)
+                if thm_match:
+                    thm_name = thm_match.group(1)
+                    qualified = ".".join(ns_stack + [thm_name]) if ns_stack else thm_name
+                    theorems.append(qualified)
+    return theorems
 
 
 def lean_files(root: str) -> list[str]:
@@ -123,46 +163,56 @@ def run_build(root: str) -> tuple[bool, str, float]:
     return result.returncode == 0, output, elapsed
 
 
-def print_axioms(root: str, names: list[str]) -> tuple[list[str], str]:
-    source = "import EsLaw\nimport Gen\n\n" + "\n".join(
-        f"#print axioms {name}" for name in names
-    ) + "\n"
-    result = subprocess.run(
-        [lake_executable(), "env", "lean", "--stdin"],
-        cwd=root,
-        env=lean_environment(),
-        input=source,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=900,
-    )
-    output = (result.stdout or "") + (result.stderr or "")
+def print_axioms(
+    root: str, names: list[str], chunk_size: int = 1000
+) -> tuple[list[str], str]:
+    """Ejecuta ``#print axioms`` en lotes acotados sobre todos los teoremas indicados."""
+    if not names:
+        return [], ""
     errors: list[str] = []
-    if result.returncode != 0:
-        errors.append(f"lake env lean --stdin fallo con codigo {result.returncode}")
-    for marker in FORBIDDEN_AXIOM_MARKERS:
-        if marker in output:
-            errors.append(f"axioma prohibido detectado en la salida: {marker}")
-    lines = output.splitlines()
-    for name in names:
-        matching = [line for line in lines if f"'{name}'" in line]
-        if not matching:
-            errors.append(f"sin salida de #print axioms para {name}")
-            continue
-        for line in matching:
-            if "does not depend on any axioms" in line:
+    outputs: list[str] = []
+    step = max(1, chunk_size)
+    for start in range(0, len(names), step):
+        batch = names[start:start + step]
+        source = "import EsLaw\nimport Gen\n\n" + "\n".join(
+            f"#print axioms {name}" for name in batch
+        ) + "\n"
+        result = subprocess.run(
+            [lake_executable(), "env", "lean", "--stdin"],
+            cwd=root,
+            env=lean_environment(),
+            input=source,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=900,
+        )
+        output = (result.stdout or "") + (result.stderr or "")
+        outputs.append(output)
+        if result.returncode != 0:
+            errors.append(f"lake env lean --stdin fallo con codigo {result.returncode}")
+        for marker in FORBIDDEN_AXIOM_MARKERS:
+            if marker in output:
+                errors.append(f"axioma prohibido detectado en la salida: {marker}")
+        lines = output.splitlines()
+        for name in batch:
+            matching = [line for line in lines if f"'{name}'" in line]
+            if not matching:
+                errors.append(f"sin salida de #print axioms para {name}")
                 continue
-            match = re.search(r"depends on axioms:\s*\[(.*?)\]", line)
-            if not match:
-                errors.append(f"salida no reconocida para {name}: {line.strip()}")
-                continue
-            axioms = {item.strip() for item in match.group(1).split(",") if item.strip()}
-            unexpected = axioms - ALLOWED_AXIOMS
-            if unexpected:
-                errors.append(f"{name} depende de axiomas no permitidos: {sorted(unexpected)}")
-    return errors, output
+            for line in matching:
+                if "does not depend on any axioms" in line:
+                    continue
+                match = re.search(r"depends on axioms:\s*\[(.*?)\]", line)
+                if not match:
+                    errors.append(f"salida no reconocida para {name}: {line.strip()}")
+                    continue
+                axioms = {item.strip() for item in match.group(1).split(",") if item.strip()}
+                unexpected = axioms - ALLOWED_AXIOMS
+                if unexpected:
+                    errors.append(f"{name} depende de axiomas no permitidos: {sorted(unexpected)}")
+    return errors, "\n".join(outputs)
 
 
 def _batch_counts(proofs_dir: str) -> tuple[dict[str, int], dict[str, int], list[str]]:
@@ -288,6 +338,16 @@ def validate_accounting(parsed: dict, summary: dict, proofs_dir: str) -> tuple[l
         errors.append("resumen: duplicates_unique no coincide con parsed_corpus")
     if counts["duplicates_appearances"] != sum(item["count"] for item in duplicates):
         errors.append("resumen: duplicates_appearances no coincide con parsed_corpus")
+
+    heading_duplicates = [
+        duplicate for law in laws for duplicate in law.get("heading_duplicates", [])
+    ]
+    if counts.get("heading_duplicates_unique", 0) != len(heading_duplicates):
+        errors.append("resumen: heading_duplicates_unique no coincide con parsed_corpus")
+    if counts.get("heading_duplicates_appearances", 0) != sum(
+        item["count"] for item in heading_duplicates
+    ):
+        errors.append("resumen: heading_duplicates_appearances no coincide con parsed_corpus")
 
     from generate_lean import unique_obligations
 
@@ -434,12 +494,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.skip_build:
         print("[3/4] #print axioms: OMITIDO (--skip-build)", flush=True)
     else:
-        names = [theorem["name"] for theorem in summary["theorems"]]
+        eslaw_names = collect_eslaw_theorems(root)
+        gen_names = [theorem["name"] for theorem in summary["theorems"]]
+        names = eslaw_names + gen_names
         axiom_errors, axiom_output = print_axioms(root, names)
         failures.extend(axiom_errors)
         print(
             f"[3/4] #print axioms: {'OK' if not axiom_errors else f'{len(axiom_errors)} fallos'} "
-            f"({len(names)} teoremas)",
+            f"({len(names)} teoremas: {len(eslaw_names)} EsLaw + {len(gen_names)} Gen)",
             flush=True,
         )
         if axiom_errors:

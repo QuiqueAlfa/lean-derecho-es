@@ -63,6 +63,7 @@ SCENARIOS = {
 TH32CS_SNAPPROCESS = 0x00000002
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 PROCESS_VM_READ = 0x0010
+INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _psapi = ctypes.WinDLL("psapi", use_last_error=True)
@@ -143,7 +144,7 @@ def _process_memory(pid: int) -> tuple[int, int, int] | None:
 
 def _snapshot_processes() -> list[tuple[int, str]]:
     snapshot = _kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-    if not snapshot:
+    if not snapshot or snapshot in (INVALID_HANDLE_VALUE, -1):
         return []
     try:
         entry = PROCESSENTRY32W()

@@ -45,6 +45,23 @@ MAX_SUB = 4095
 MAX_LETTER = 255
 
 
+def valid_desig_fields(
+    kind: int | str, num: int, suffix: int = 0, sub: int = 0, letter: int = 0
+) -> bool:
+    """Comprueba que todos los campos caben en ``DesigCode`` (48 bits)."""
+    if isinstance(kind, str):
+        if kind not in UNIT_KIND:
+            return False
+        kind = UNIT_KIND[kind]
+    return (
+        0 <= kind < 16
+        and 0 <= num <= MAX_NUM
+        and 0 <= suffix <= MAX_SUFFIX
+        and 0 <= sub <= MAX_SUB
+        and 0 <= letter <= MAX_LETTER
+    )
+
+
 def encode_desig(kind: int | str, num: int, suffix: int = 0, sub: int = 0, letter: int = 0) -> int:
     """Codifica una designacion estructural en 48 bits (identico a Lean)."""
     if isinstance(kind, str):
@@ -113,7 +130,20 @@ def desig_to_dict(desig: int) -> dict[str, int]:
     }
 
 
-def strip_accents(text: str) -> str:
+def strip_accents(text: str, *, preserve_enie: bool = False) -> str:
+    """Elimina signos diacriticos; con ``preserve_enie=True`` conserva ``ñ/Ñ``."""
+    if preserve_enie:
+        nfc = unicodedata.normalize("NFC", text)
+        if "ñ" in nfc or "Ñ" in nfc:
+            out: list[str] = []
+            for ch in nfc:
+                if ch in ("ñ", "Ñ"):
+                    out.append(ch)
+                else:
+                    decomposed = unicodedata.normalize("NFKD", ch)
+                    out.extend(c for c in decomposed if not unicodedata.combining(c))
+            return "".join(out)
+        text = nfc
     decomposed = unicodedata.normalize("NFKD", text)
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
@@ -239,12 +269,20 @@ _TENS_STANDALONE = {
     "sexagésimo": 60,
     "septuagesima": 70,
     "septuagésima": 70,
+    "septuagesimo": 70,
+    "septuagésimo": 70,
     "octogesima": 80,
     "octogésima": 80,
+    "octogesimo": 80,
+    "octogésimo": 80,
     "nonagesima": 90,
     "nonagésima": 90,
+    "nonagesimo": 90,
+    "nonagésimo": 90,
     "centesima": 100,
     "centésima": 100,
+    "centesimo": 100,
+    "centésimo": 100,
 }
 
 _ELIDED_UNITS = {
@@ -364,14 +402,18 @@ def _ordinal_value(token: str) -> int | None:
 
 
 def parse_ordinal(text: str) -> int | None:
-    """Interpreta un ordinal en texto o cifra; ``unica/única`` vale 0."""
+    """Interpreta un ordinal en texto o cifra (``1.ª``, ``2º``, ``primera``); ``unica`` vale 0."""
     text = strip_accents(text).lower().strip()
     text = re.sub(r"\s*\[(?:duplicada|sic)\]\s*$", "", text)
     text = re.sub(r"\s*\((?:duplicada|sic)\)\s*$", "", text)
+    text = text.strip(" .")
     if not text:
         return None
     if text.isdigit():
         return int(text)
+    numeric = re.fullmatch(r"(\d+)\s*\.?\s*[ºªao]", text)
+    if numeric:
+        return int(numeric.group(1))
     total = 0
     found = False
     for token in re.split(r"[\s-]+", text):
@@ -408,8 +450,9 @@ def _split_suffix(text: str) -> tuple[str, int]:
     return text, 0
 
 
-def _letter_index(token: str) -> int:
-    token = strip_accents(token).lower()
+def letter_index(token: str) -> int:
+    """Devuelve el indice alfabetico (a=1..z=26, ñ=27) o 0 si no aplica."""
+    token = strip_accents(token, preserve_enie=True).lower().strip(".,;:()[]")
     if token == "ñ":
         return 27
     if len(token) == 1 and "a" <= token <= "z":
@@ -417,19 +460,25 @@ def _letter_index(token: str) -> int:
     return 0
 
 
+def _letter_index(token: str) -> int:
+    return letter_index(token)
+
+
 def _split_article_tail(text: str) -> tuple[str, int, int, int]:
     """Separa ``N [sufijo] [letra|subnumero]`` en (resto, suffix, letter, sub)."""
-    tokens = text.split()
+    # Normalizar variantes con punto pegado al sufijo (p. ej. "153.bis")
+    cleaned = re.sub(r"(\d)\.([a-zA-ZñÑáéíóúÁÉÍÓÚ])", r"\1 \2", text)
+    tokens = cleaned.split()
     suffix = 0
     letter = 0
     sub = 0
     if len(tokens) >= 2 and normalize_suffix(tokens[-2]) is not None:
-        last = strip_accents(tokens[-1]).lower().strip(".,;:()[]")
+        last = strip_accents(tokens[-1], preserve_enie=True).lower().strip(".,;:()[]")
         if last.isdigit():
             sub = int(last)
             tokens.pop()
         elif re.fullmatch(r"[a-zñ]", last):
-            letter = _letter_index(last)
+            letter = letter_index(last)
             tokens.pop()
     if tokens:
         value = normalize_suffix(tokens[-1])
@@ -460,7 +509,7 @@ def designation_from_title(title: str) -> tuple[int, int, int, int, int] | None:
     Devuelve ``None`` si el titulo no es una designacion estructural
     reconocible (rangos de articulos, cabeceras de agrupacion, etc.).
     """
-    text = strip_accents(title or "").lower().strip()
+    text = strip_accents(title or "", preserve_enie=True).lower().strip()
     text = re.sub(r"\s*\[(?:duplicada|sic)\]\s*$", "", text)
     text = re.sub(r"\s*\((?:duplicada|sic)\)\s*$", "", text)
     if not text:

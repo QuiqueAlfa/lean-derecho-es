@@ -15,7 +15,8 @@ import parse_boe  # noqa: E402
 import verify_build  # noqa: E402
 
 
-def _xml(blocks: str, titulo: str = "Ley de prueba") -> bytes:
+def _xml(blocks: str, titulo: str = "Ley de prueba", referencias: str = "") -> bytes:
+    analisis = f"<analisis><referencias>{referencias}</referencias></analisis>" if referencias else ""
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <response><data>
   <metadatos>
@@ -24,8 +25,40 @@ def _xml(blocks: str, titulo: str = "Ley de prueba") -> bytes:
     <estatus_derogacion>N</estatus_derogacion>
     <vigencia_agotada>N</vigencia_agotada>
   </metadatos>
+  {analisis}
   <texto>{blocks}</texto>
 </data></response>""".encode("utf-8")
+
+
+def _build_temp_corpus(laws_spec: list[tuple[str, str, str, str]]) -> dict:
+    """Crea un corpus temporal desde tuplas ``(boe_id, titulo, blocks_xml, refs_xml)``."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out_dir = os.path.join(tmp, "src-data")
+        boe_dir = os.path.join(out_dir, "boe")
+        os.makedirs(boe_dir)
+        manifest = {
+            "fecha_corte": "20261231",
+            "laws": [{"boe_id": boe_id, "titulo": titulo} for boe_id, titulo, _, _ in laws_spec],
+        }
+        with open(
+            os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8", newline="\n"
+        ) as handle:
+            json.dump(manifest, handle, ensure_ascii=False)
+        for boe_id, titulo, blocks_xml, refs_xml in laws_spec:
+            with gzip.open(os.path.join(boe_dir, f"{boe_id}.xml.gz"), "wb") as handle:
+                handle.write(_xml(blocks_xml, titulo, refs_xml))
+        return parse_boe.build_corpus(out_dir)
+
+
+def _article_block(num_label: str, body: str, block_id: str | None = None) -> str:
+    bid = block_id or f"a_{num_label.replace(' ', '_')}"
+    return f"""
+    <bloque id="{bid}" tipo="precepto" titulo="Artículo {num_label}">
+      <version id_norma="BOE-TEST" fecha_publicacion="20200101" fecha_vigencia="20200102">
+        <p class="articulo">Artículo {num_label}.</p>
+        <p class="parrafo">{body}</p>
+      </version>
+    </bloque>"""
 
 
 def _tiny_corpus() -> dict:
@@ -88,7 +121,7 @@ def _tiny_corpus() -> dict:
             },
             "entries": [
                 {"category": "valid", "source_law": 0, "target_law": 0, "desig": 17},
-                {"category": "dangling", "source_law": 0, "target_law": 0, "desig": 33},
+                {"category": "dangling", "source_law": 0, "target_law": 0, "desig": 49},
                 {"category": "inactive_law_block", "source_law": 0, "target_law": 1, "desig": 17},
                 {"category": "outgoing_from_inactive_law", "source_law": 1, "target_law": 0, "desig": 17},
             ],
@@ -120,9 +153,29 @@ class CodecParityTest(unittest.TestCase):
         self.assertEqual(codec.designation_from_title("Artículo 14 bis"), (1, 14, 1, 0, 0))
         self.assertEqual(codec.designation_from_title("Artículo diecinueve"), (1, 19, 0, 0, 0))
         self.assertEqual(codec.designation_from_title("Artículo 588 ter a"), (1, 588, 2, 1, 0))
+        self.assertEqual(codec.designation_from_title("Artículo 588 ter ñ"), (1, 588, 2, 27, 0))
         self.assertEqual(codec.designation_from_title("Artículo 504 bis 2"), (1, 504, 1, 0, 2))
         self.assertEqual(codec.designation_from_title("Artículo 846 bis a)"), (1, 846, 1, 1, 0))
+        self.assertEqual(codec.designation_from_title("Artículo 153.bis"), (1, 153, 1, 0, 0))
+        self.assertEqual(codec.designation_from_title("Artículo único"), (1, 0, 0, 0, 0))
+        self.assertEqual(
+            codec.designation_from_title("Disposición adicional 1.ª bis"), (2, 1, 1, 0, 0)
+        )
         self.assertIsNone(codec.designation_from_title("Artículos 907 a 909"))
+
+    def test_enie_preservation_and_bounds_validation(self):
+        self.assertEqual(codec.letter_index("ñ"), 27)
+        self.assertEqual(codec.letter_index("Ñ"), 27)
+        self.assertEqual(codec.strip_accents("Constitución Española"), "Constitucion Espanola")
+        self.assertEqual(
+            codec.strip_accents("Constitución Española", preserve_enie=True),
+            "Constitucion Española",
+        )
+        self.assertTrue(codec.valid_desig_fields("article", 65535, 32, 4095, 27))
+        self.assertFalse(codec.valid_desig_fields("article", 65536))
+        self.assertFalse(codec.valid_desig_fields("article", 1, sub=4096))
+        self.assertFalse(codec.valid_desig_fields("article", 1, suffix=256))
+        self.assertFalse(codec.valid_desig_fields("article", 1, letter=256))
 
 
 class CitationExtractionTest(unittest.TestCase):
@@ -152,6 +205,137 @@ class CitationExtractionTest(unittest.TestCase):
             [(588, 2, 1)],
         )
 
+    def test_spanish_morphology_apartados_dispositions_and_oversized_numbers(self):
+        text = (
+            "Conforme al apartado 2 del artículo 14, el artículo 15.2, "
+            "el artículo 16, apartado 3, la letra b) del apartado 2 del artículo 17, "
+            "el artículo 18.1.a), el artículo 504 bis 2, el artículo 588 ter ñ, "
+            "el artículo único, el artículo diecinueve, "
+            "la disposición adicional 1.ª bis, la disposición final quincuagésima cuarta quáter "
+            "y el artículo 999999 no deben fallar."
+        )
+        citations = parse_boe.extract_citations(text, 0, {}, {})
+        by_key = {(c["kind"], c["num"], c["suffix"]): c for c in citations}
+
+        self.assertEqual(by_key[("article", 14, 0)]["cited_sub"], 2)
+        self.assertEqual(by_key[("article", 14, 0)]["sub"], 0)
+        self.assertEqual(by_key[("article", 15, 0)]["cited_sub"], 2)
+        self.assertEqual(by_key[("article", 15, 0)]["sub"], 0)
+        self.assertEqual(by_key[("article", 16, 0)]["cited_sub"], 3)
+        self.assertEqual(by_key[("article", 17, 0)]["cited_sub"], 2)
+        self.assertEqual(by_key[("article", 17, 0)]["cited_letter"], 2)
+        self.assertEqual(by_key[("article", 18, 0)]["cited_sub"], 1)
+        self.assertEqual(by_key[("article", 18, 0)]["cited_letter"], 1)
+        self.assertEqual(by_key[("article", 504, 1)]["sub"], 2)
+        self.assertEqual(by_key[("article", 588, 2)]["letter"], 27)
+        self.assertIn(("article", 0, 0), by_key)
+        self.assertIn(("article", 19, 0), by_key)
+        self.assertIn(("addDisp", 1, 1), by_key)
+        self.assertIn(("finalDisp", 54, 3), by_key)
+        self.assertNotIn(("article", 999999, 0), by_key)
+
+        # Un bloque con numero > 65535 se descarta sin ValueError.
+        giant_xml = _xml(_article_block("70000", "Contenido."))
+        giant_law = parse_boe.parse_law(0, "BOE-A-2020-99999", giant_xml, "20261231")
+        self.assertEqual(giant_law["blocks"], [])
+        self.assertEqual(len(giant_law["skipped_blocks"]), 1)
+
+    def test_ranges_and_relative_article_references(self):
+        expanded = parse_boe.extract_citations("Véanse los artículos 10 a 15 de esta ley.", 0, {}, {})
+        self.assertEqual([c["num"] for c in expanded], [10, 11, 12, 13, 14, 15])
+
+        bounded = parse_boe.extract_citations("Los artículos 1 al 200 de esta ley.", 0, {}, {})
+        self.assertEqual([c["num"] for c in bounded], [1, 200])
+
+        not_range = parse_boe.extract_citations("Conforme al artículo 10 a 15 días de plazo.", 0, {}, {})
+        self.assertEqual([c["num"] for c in not_range], [10])
+
+        blocks = (
+            _article_block("1", "Ver el artículo anterior y el artículo siguiente.")
+            + _article_block("2", "Ver el artículo anterior y el artículo siguiente.")
+            + _article_block("3", "Ver el artículo anterior y «el artículo siguiente».")
+        )
+        corpus = _build_temp_corpus([("BOE-A-2020-00010", "Ley 1/2020", blocks, "")])
+        by_block = {}
+        for entry in corpus["layer_b"]["entries"]:
+            by_block.setdefault(entry["block_titulo"], []).append((entry["num"], entry["category"]))
+        self.assertEqual(by_block["Artículo 1"], [(0, "unresolved_ambiguous"), (2, "valid")])
+        self.assertEqual(by_block["Artículo 2"], [(1, "valid"), (3, "valid")])
+        self.assertEqual(by_block["Artículo 3"], [(0, "unresolved_ambiguous"), (2, "valid")])
+
+    def test_long_window_captures_statute_past_dotted_apartado(self):
+        corpus_by_boe = {"BOE-A-2015-11724": 1}
+        text = "previsto en el artículo 47 bis. 1. a) del texto refundido de la Ley General de la Seguridad Social."
+        citations = parse_boe.extract_citations(text, 0, corpus_by_boe, {})
+        self.assertEqual(len(citations), 1)
+        c = citations[0]
+        self.assertEqual((c["num"], c["suffix"], c["cited_sub"], c["cited_letter"]), (47, 1, 1, 1))
+        self.assertEqual((c["resolution"], c["target_law"]), ("resolved", 1))
+
+    def test_compound_spanish_word_articles_as_heading_and_citation(self):
+        # Encabezado propio con cardinal compuesto no genera autocita fantasma.
+        heading_31 = parse_boe.extract_citations(
+            "Artículo treinta y uno. Contenido sin citas.",
+            0,
+            {},
+            {},
+            own_desig=codec.encode_desig("article", 31),
+        )
+        self.assertEqual(heading_31, [])
+
+        heading_243_bis = parse_boe.extract_citations(
+            "Artículo doscientos cuarenta y tres bis. Remite al artículo treinta y uno "
+            "y al artículo doscientos cuarenta y tres bis, así como al artículo diez y en el artículo veinte.",
+            0,
+            {},
+            {},
+            own_desig=codec.encode_desig("article", 243, 1),
+        )
+        self.assertEqual(
+            [(c["num"], c["suffix"]) for c in heading_243_bis],
+            [(10, 0), (20, 0), (31, 0), (243, 1)],
+        )
+
+    def test_dotted_list_items_after_sentence_period_are_not_consumed(self):
+        statute_map = {("ley", 39, 2015): 1}
+        text_a = "Lo previsto en el apartado 1 del artículo 143. b) Autorizar un Estatuto."
+        cits_a = parse_boe.extract_citations(text_a, 0, {}, statute_map)
+        self.assertEqual(len(cits_a), 1)
+        self.assertEqual(
+            (cits_a[0]["num"], cits_a[0]["cited_sub"], cits_a[0]["cited_letter"]),
+            (143, 1, 0),
+        )
+
+        text_b = "a) Conforme al artículo 55. b) Lo previsto en la Ley 39/2015."
+        cits_b = parse_boe.extract_citations(text_b, 0, {}, statute_map)
+        self.assertEqual(len(cits_b), 1)
+        self.assertEqual(
+            (cits_b[0]["num"], cits_b[0]["cited_letter"], cits_b[0]["resolution"], cits_b[0]["target_law"]),
+            (55, 0, "internal", 0),
+        )
+
+        text_c = "previstos en el artículo 98.2. i) Cualesquiera otros que les reconozcan la Constitución y las leyes."
+        cits_c = parse_boe.extract_citations(text_c, 0, {"BOE-A-1978-31229": 2}, statute_map)
+        self.assertEqual(len(cits_c), 1)
+        self.assertEqual(
+            (
+                cits_c[0]["num"],
+                cits_c[0]["cited_sub"],
+                cits_c[0]["cited_letter"],
+                cits_c[0]["resolution"],
+                cits_c[0]["target_law"],
+            ),
+            (98, 2, 0, "internal", 0),
+        )
+
+    def test_period_after_full_word_articulo_does_not_start_citation(self):
+        self.assertEqual(
+            parse_boe.extract_citations("Según este artículo. 2. Para la instrucción del expediente.", 0, {}, {}),
+            [],
+        )
+        abbreviated = parse_boe.extract_citations("Véanse el art. 2 y los arts. 2 y 3.", 0, {}, {})
+        self.assertEqual([c["num"] for c in abbreviated], [2, 2, 3])
+
 
 class VersionSelectionTest(unittest.TestCase):
     def test_latest_applicable_version_and_caducidad(self):
@@ -171,14 +355,26 @@ class VersionSelectionTest(unittest.TestCase):
           <version id_norma="D" fecha_publicacion="20240101" fecha_vigencia="20240201">
             <p>texto caducado</p>
           </version>
+        </bloque>
+        <bloque id="a3" tipo="precepto" titulo="Artículo 3">
+          <version id_norma="E" fecha_publicacion="20240101" fecha_vigencia="20240201">
+            <p>(Derogado)</p>
+          </version>
         </bloque>"""
-        law = parse_boe.parse_law(0, "BOE-A-2020-00001", _xml(block), "20261231")
-        self.assertEqual(len(law["blocks"]), 2)
-        first, second = law["blocks"]
+        refs = """
+        <anteriores>
+          <anterior><id_norma>BOE-A-1978-31229</id_norma><relacion codigo="330">CITA</relacion><texto>CE</texto></anterior>
+        </anteriores>"""
+        law = parse_boe.parse_law(0, "BOE-A-2020-00001", _xml(block, referencias=refs), "20261231")
+        self.assertEqual(len(law["blocks"]), 3)
+        first, second, third = law["blocks"]
         self.assertEqual(first["version_id_norma"], "C")
         self.assertIn("texto vigente", first["text"])
         self.assertTrue(first["active"])
         self.assertFalse(second["active"])
+        self.assertFalse(third["active"])
+        self.assertEqual(len(law["_layer_a_raw"]), 1)
+        self.assertEqual(law["_layer_a_raw"][0]["target_boe_id"], "BOE-A-1978-31229")
 
 
 class DuplicateLawIdTest(unittest.TestCase):
@@ -230,13 +426,204 @@ class DuplicateLawIdTest(unittest.TestCase):
         second = next(law for law in corpus["laws"] if law["law_id"] == 1)
         self.assertEqual({duplicate["law_id"] for duplicate in second["duplicates"]}, {1})
 
+    def test_heading_duplicates_are_separated_from_precepto_duplicates(self):
+        blocks = (
+            """
+            <bloque id="t1" tipo="encabezado" titulo="TÍTULO I">
+              <version id_norma="X" fecha_publicacion="20200101" fecha_vigencia="20200102"><p>TÍTULO I</p></version>
+            </bloque>
+            <bloque id="c1a" tipo="encabezado" titulo="CAPÍTULO I">
+              <version id_norma="X" fecha_publicacion="20200101" fecha_vigencia="20200102"><p>CAPÍTULO I</p></version>
+            </bloque>
+            """
+            + _article_block("1", "Texto uno.", "a1")
+            + """
+            <bloque id="t2" tipo="encabezado" titulo="TÍTULO II">
+              <version id_norma="X" fecha_publicacion="20200101" fecha_vigencia="20200102"><p>TÍTULO II</p></version>
+            </bloque>
+            <bloque id="c1b" tipo="encabezado" titulo="CAPÍTULO I">
+              <version id_norma="X" fecha_publicacion="20200101" fecha_vigencia="20200102"><p>CAPÍTULO I</p></version>
+            </bloque>
+            """
+            + _article_block("1", "Texto uno duplicado.", "a1_dup")
+        )
+        corpus = _build_temp_corpus([("BOE-A-2020-00050", "Ley 50/2020", blocks, "")])
+        law = corpus["laws"][0]
+        self.assertEqual(len(law["duplicates"]), 1)
+        self.assertEqual(law["duplicates"][0]["desig"], codec.encode_desig("article", 1))
+        self.assertEqual(len(law["heading_duplicates"]), 1)
+        self.assertEqual(law["heading_duplicates"][0]["desig"], codec.encode_desig("chapter", 1))
+
+        obligations = generate_lean.unique_obligations(corpus)
+        self.assertEqual(list(obligations["duplicate"]), [(0, codec.encode_desig("article", 1))])
+
+
+class AntiFalsePositiveGoldenTest(unittest.TestCase):
+    def test_quotes_and_modifying_context_never_become_dangling_on_modifier(self):
+        target_blocks = _article_block("6 bis", "Registro de actividades.")
+        modifier_blocks = (
+            _article_block(
+                "1",
+                "Entre comillas: «artículo 99» y “artículo 88”.",
+            )
+            + """
+            <bloque id="df1" tipo="precepto" titulo="Disposición final primera">
+              <version id_norma="M" fecha_publicacion="20200101" fecha_vigencia="20200102">
+                <p>Disposición final primera. Modificación de la Ley 19/2013. Se añade un nuevo artículo 6 bis, con la siguiente redacción: «Artículo 6 bis. Texto nuevo.»</p>
+              </version>
+            </bloque>
+            <bloque id="df2" tipo="precepto" titulo="Disposición final segunda">
+              <version id_norma="M" fecha_publicacion="20200101" fecha_vigencia="20200102">
+                <p>Disposición final segunda. Modificación de normativa previa. Uno. Se suprime el artículo 77 bis y el artículo 88 bis queda redactado como sigue: «...»</p>
+              </version>
+            </bloque>"""
+        )
+        corpus = _build_temp_corpus(
+            [
+                ("BOE-A-2013-12887", "Ley 19/2013, de transparencia", target_blocks, ""),
+                ("BOE-A-2018-16673", "Ley Orgánica 3/2018", modifier_blocks, ""),
+            ]
+        )
+        categories = corpus["layer_b"]["categories"]
+        self.assertEqual(categories.get("dangling", 0), 0)
+        by_num = {(c["block_titulo"], c["num"], c["suffix"]): c["category"] for c in corpus["layer_b"]["entries"]}
+        self.assertEqual(by_num[("Artículo 1", 99, 0)], "unresolved_ambiguous")
+        self.assertEqual(by_num[("Artículo 1", 88, 0)], "unresolved_ambiguous")
+        self.assertEqual(by_num[("Disposición final primera", 6, 1)], "valid")
+        self.assertEqual(by_num[("Disposición final segunda", 77, 1)], "unresolved_ambiguous")
+        self.assertEqual(by_num[("Disposición final segunda", 88, 1)], "unresolved_ambiguous")
+
+    def test_dotted_thousands_homonyms_autonomic_anaphoras_and_out_of_range(self):
+        cc_blocks = _article_block("1", "Uno.") + _article_block("1902", "Daño extracontractual.")
+        short_blocks = (
+            _article_block("1", "Uno.")
+            + _article_block("14", "Catorce.")
+            + _article_block("50", "Cincuenta.")
+            + _article_block(
+                "2",
+                "Aplica el artículo 1.902 del Código Civil, el artículo 14.2 de esta ley, "
+                "el artículo 1.200 de esta ley, el artículo 2015 de esta ley, "
+                "el artículo 99 de la presente ley, el artículo 500, "
+                "el artículo 1 de la citada ley, el artículo 1 de dicha norma, "
+                "el artículo 1 de la misma, el artículo 1 del referido código, "
+                "el artículo 1 de ese texto refundido, "
+                "el artículo 1 de la Ley 5/2020, "
+                "el artículo 3 de la Ley 39/2015, de la Comunidad Autónoma de Aragón, "
+                "el artículo 4 de la Ley 39/2015 del Parlamento de Cataluña, "
+                "el artículo 5 de la Ley Foral 10/2015, "
+                "el artículo 999 de la Ley 39/2015.",
+            )
+        )
+        l39_blocks = _article_block("1", "Objeto.") + _article_block("133", "Final.")
+        hom1 = _article_block("1", "Homonima A.")
+        hom2 = _article_block("1", "Homonima B.")
+
+        corpus = _build_temp_corpus(
+            [
+                ("BOE-A-1889-4763", "Código Civil", cc_blocks, ""),
+                ("BOE-A-2015-10565", "Ley 39/2015, del Procedimiento Administrativo Común", l39_blocks, ""),
+                ("BOE-A-2020-00001", "Ley 5/2020, primera", hom1, ""),
+                ("BOE-A-2020-00002", "Ley 5/2020, segunda", hom2, ""),
+                ("BOE-A-2021-00001", "Ley 1/2021, corta", short_blocks, ""),
+            ]
+        )
+        entries = [e for e in corpus["layer_b"]["entries"] if e["block_titulo"] == "Artículo 2"]
+
+        def cat_for(substr: str) -> str:
+            matches = [e["category"] for e in entries if substr in e["text"]]
+            self.assertEqual(len(matches), 1, f"esperada 1 coincidencia para {substr!r}, obtenidas {matches}")
+            return matches[0]
+
+        self.assertEqual(cat_for("1.902 del Código"), "valid")
+        self.assertEqual(cat_for("14.2 de esta"), "valid")
+        self.assertEqual(cat_for("1.200 de esta"), "unresolved_ambiguous")
+        self.assertEqual(cat_for("2015 de esta"), "unresolved_ambiguous")
+        self.assertEqual(cat_for("99 de la presente"), "dangling")
+        self.assertEqual(cat_for("999 de la Ley 39/2015"), "dangling")
+        self.assertEqual(cat_for("500,"), "unresolved_ambiguous")
+        self.assertEqual(cat_for("1 de la citada"), "unresolved_ambiguous")
+        self.assertEqual(cat_for("1 de dicha"), "unresolved_ambiguous")
+        self.assertEqual(cat_for("1 de la misma"), "unresolved_ambiguous")
+        self.assertEqual(cat_for("1 del referido"), "unresolved_ambiguous")
+        self.assertEqual(cat_for("1 de ese texto"), "unresolved_ambiguous")
+        self.assertEqual(cat_for("Ley 5/2020"), "unresolved_ambiguous")
+        self.assertEqual(cat_for("3 de la Ley 39/2015"), "unresolved_external")
+        self.assertEqual(cat_for("4 de la Ley 39/2015"), "unresolved_external")
+        self.assertEqual(cat_for("5 de la Ley Foral"), "unresolved_external")
+
+    def test_anaphora_and_homonym_not_overwritten_while_canonical_approval_disambiguates(self):
+        corpus_by_boe = {
+            "BOE-A-1889-4763": 1,
+            "BOE-A-1998-16718": 2,
+            "BOE-A-1995-7730": 3,
+            "BOE-A-2015-11430": 4,
+        }
+        statute_map = {
+            ("ley", 29, 1998): 2,
+            ("ley", 5, 2020): None,
+            ("real decreto legislativo", 2, 2015): 4,
+        }
+        anaphora_cits = parse_boe.extract_citations(
+            "Conforme al artículo 70 de la misma y en el artículo 44 de la Ley 29/1998.",
+            0,
+            corpus_by_boe,
+            statute_map,
+        )
+        by_num = {c["num"]: (c["resolution"], c["target_law"]) for c in anaphora_cits}
+        self.assertEqual(by_num[70], ("ambiguous", None))
+        self.assertEqual(by_num[44], ("resolved", 2))
+
+        homonym_cits = parse_boe.extract_citations(
+            "Según el artículo 99 de la Ley 5/2020 y en el Código Civil.",
+            0,
+            corpus_by_boe,
+            statute_map,
+        )
+        self.assertEqual(len(homonym_cits), 1)
+        self.assertEqual((homonym_cits[0]["resolution"], homonym_cits[0]["target_law"]), ("ambiguous", None))
+
+        approved_cits = parse_boe.extract_citations(
+            "Previsto en el artículo 15 del Estatuto de los Trabajadores, "
+            "aprobado por Real Decreto Legislativo 2/2015.",
+            0,
+            corpus_by_boe,
+            statute_map,
+        )
+        self.assertEqual(len(approved_cits), 1)
+        self.assertEqual((approved_cits[0]["resolution"], approved_cits[0]["target_law"]), ("resolved", 4))
+
+    def test_ordinary_article_with_modificacion_del_contrato_is_not_modifying_block(self):
+        l39_blocks = _article_block("1", "Objeto.") + _article_block("10", "Diez.")
+        src_blocks = (
+            _article_block(
+                "205",
+                "Modificación del contrato. Conforme a la Ley 39/2015, se aplicará el artículo 206.",
+            )
+            + _article_block("206", "Régimen de modificación contractual.")
+            + """
+            <bloque id="df2" tipo="precepto" titulo="Disposición final segunda">
+              <version id_norma="S" fecha_publicacion="20200101" fecha_vigencia="20200102">
+                <p>Disposición final segunda. Modificación de la Ley 39/2015. Se modifica el artículo 10, que queda redactado como sigue: «Artículo 10. Nuevo texto.»</p>
+              </version>
+            </bloque>"""
+        )
+        corpus = _build_temp_corpus(
+            [
+                ("BOE-A-2015-10565", "Ley 39/2015, del Procedimiento Administrativo Común", l39_blocks, ""),
+                ("BOE-A-2017-12902", "Ley 9/2017, de Contratos del Sector Público", src_blocks, ""),
+            ]
+        )
+        entries = {(e["block_titulo"], e["num"]): (e["target_law"], e["category"]) for e in corpus["layer_b"]["entries"]}
+        self.assertEqual(entries[("Artículo 205", 206)], (1, "valid"))
+        self.assertEqual(entries[("Disposición final segunda", 10)], (0, "valid"))
+
 
 class ObligationDeduplicationTest(unittest.TestCase):
     def test_inactive_sources_are_excluded_and_targets_are_deduplicated(self):
         corpus = _tiny_corpus()
         obligations = generate_lean.unique_obligations(corpus)
         self.assertEqual(list(obligations["valid"]), [(0, 17)])
-        self.assertEqual(list(obligations["dangling"]), [(0, 33)])
+        self.assertEqual(list(obligations["dangling"]), [(0, 49)])
         self.assertEqual(list(obligations["inactive_law"]), [(1,)])
         self.assertEqual(list(obligations["inactive_law_block"]), [(1, 17)])
         self.assertEqual(list(obligations["duplicate"]), [(0, 17)])
@@ -278,6 +665,28 @@ class AccountingInvariantTest(unittest.TestCase):
                 handle.write(omitted)
             errors, _ = verify_build.validate_accounting(corpus, summary, proofs_dir)
             self.assertTrue(any("valid" in error for error in errors))
+
+
+class VerifyBuildTest(unittest.TestCase):
+    def test_strip_lean_comments_prevents_token_merge_and_preserves_lines(self):
+        single_line = "foo/- comentario -/sorry"
+        self.assertEqual(verify_build.strip_lean_comments(single_line), "foo sorry")
+        code = "def a := 1\nfoo/- comentario\n/- anidado -/\n-/sorry\n-- axiom\naxiom x : Prop\n"
+        stripped = verify_build.strip_lean_comments(code)
+        self.assertEqual(stripped.count("\n"), code.count("\n"))
+        lines = stripped.splitlines()
+        self.assertIn("sorry", lines[3])
+        self.assertIn("axiom", lines[5])
+        self.assertNotIn("axiom", lines[4])
+
+    def test_collect_eslaw_theorems_finds_public_core_theorems_only(self):
+        theorems = verify_build.collect_eslaw_theorems(ROOT)
+        self.assertIn("EsLaw.UnitKind.toNat_lt", theorems)
+        self.assertIn("EsLaw.encodeDesig_injective", theorems)
+        self.assertIn("EsLaw.LawPartition.getBlock?_mem", theorems)
+        self.assertIn("EsLaw.not_valid_and_dangling", theorems)
+        self.assertIn("EsLaw.checkDuplicateBatch_sound", theorems)
+        self.assertFalse(any("nat_beq_eq" in name for name in theorems))
 
 
 if __name__ == "__main__":
