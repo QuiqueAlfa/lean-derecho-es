@@ -1,0 +1,93 @@
+{
+  "artifacts": [
+    {
+      "format": "json",
+      "path": "results/bench-scale.json",
+      "rows": null,
+      "sha256": "0b817ddcbedc4ddf9ff30a425909f6dba4b8847fb4da618efa6d16bbe9b5dab9",
+      "size_bytes": 2695
+    },
+    {
+      "format": "txt",
+      "path": "results/build-log.txt",
+      "rows": null,
+      "sha256": "ab9d965ce3b93400b730d607a9756145b6883a892f5b24708a683d74e0a5ff06",
+      "size_bytes": 89765
+    },
+    {
+      "format": "csv",
+      "path": "results/capa-a-inactive.csv",
+      "rows": 5014,
+      "sha256": "96e2eccf3b247344be839431c40d4c33e2e828e9d206c185537e68190f0bb535",
+      "size_bytes": 2805595
+    },
+    {
+      "format": "json",
+      "path": "results/counts.json",
+      "rows": null,
+      "sha256": "226a2a37a3a8657c3f754dad51fec91458e933cf7e4099dd4b1d8601f15201a5",
+      "size_bytes": 2174
+    },
+    {
+      "format": "csv",
+      "path": "results/dangling-refs.csv",
+      "rows": 1358,
+      "sha256": "1df24b6a72b5dc1940a70441da33d614c5187cdceeff292150a6043f18c06231",
+      "size_bytes": 778534
+    },
+    {
+      "format": "csv",
+      "path": "results/duplicate-designations.csv",
+      "rows": 864,
+      "sha256": "c291c5bdc9d780deb8e2cb5bc1364a544b86d113a6563b4665bc0f499e84e17f",
+      "size_bytes": 254727
+    },
+    {
+      "format": "csv",
+      "path": "results/inactive-refs.csv",
+      "rows": 11474,
+      "sha256": "57c1bcfd18a422a7b7728c60e4fb8f7da8d21aebb176d75b65a0dacdf2e2c05a",
+      "size_bytes": 5878084
+    },
+    {
+      "format": "csv.gz",
+      "path": "results/unresolved-refs.csv.gz",
+      "rows": 85161,
+      "sha256": "c74991491c2bdeea5be54fe1ec8cd4dcbefb49b2485f8fa7e7a7101970c482c2",
+      "size_bytes": 1877861
+    }
+  ],
+  "build_log": {
+    "jobs": 3567,
+    "path": "results/build-log.txt",
+    "sha256": "ab9d965ce3b93400b730d607a9756145b6883a892f5b24708a683d74e0a5ff06",
+    "size_bytes": 89765
+  },
+  "catalog": {
+    "duplicates_skipped": 0,
+    "page_limit": 5000,
+    "pages_fetched": 3,
+    "state_laws_total": 8878,
+    "total_catalog_records": 12507
+  },
+  "fecha_corte": "2026-12-12T21:09:49Z",
+  "inputs_sha256": {
+    "catalog_state": "dda2cd1465fb0c28c6f9e3cb5ea50a692717ff5c1afff5037952bd36cce3d689",
+    "gen_summary": "b667d542054911b1ab07d94af6af6af6f47846de29f1f67e73dd9b34740294cb",
+    "manifest": "55a15ea0ba24615d046401a8c4ce47e8db587fc3de52ea5d559f342259c22230",
+    "parsed_corpus": "6a8f3a4e7e69a4ce956abc80136b5848e16d4c68e66f5614eb25614e2bb2bde7"
+  },
+  "manifest": {
+    "missing_analisis_count": 0,
+    "mode": "all-state",
+    "source_api": "https://www.boe.es/datosabiertos/api/legislacion-consolidada",
+    "total_errors": 0,
+    "total_ok": 8878,
+    "total_requested": 8878
+  },
+  "toolchain": {
+    "lake_version": "Lake version 5.0.0-src+611c117 (Lean version 4.36.0)",
+    "lean_toolchain": "leanprover/lean4:v4.36.0",
+    "lean_version": "v4.36.0"
+  }
+}

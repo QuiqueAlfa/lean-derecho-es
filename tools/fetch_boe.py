@@ -34,7 +34,8 @@ from urllib.parse import urljoin, urlsplit
 API_BASE = "https://www.boe.es/datosabiertos/api/legislacion-consolidada"
 API_HOST = "www.boe.es"
 NORM_PATH = "/datosabiertos/api/legislacion-consolidada/id/"
-CATALOG_PATH = "/datosabiertos/api/legislacion-consolidada?limit=-1"
+CATALOG_PATH = "/datosabiertos/api/legislacion-consolidada"
+CATALOG_PAGE_LIMIT = 5000
 USER_AGENT = "lean-derecho-espanol/0.1"
 
 DEFAULT_WORKERS = 5
@@ -53,6 +54,7 @@ METADATA_FIELDS = (
     "rango",
     "ambito",
     "fecha_actualizacion",
+    "estatus_anulacion",
     "estatus_derogacion",
     "vigencia_agotada",
     "estado_consolidacion",
@@ -189,7 +191,8 @@ def _request_once(
 
 def _resolve_redirect(current: tuple[str, str, int | None, str], location: str) -> tuple[str, str, int | None, str]:
     scheme, host, port, path = current
-    target = urljoin(f"{scheme}://{host}{path}", location)
+    origin = f"{scheme}://{host}" if port is None else f"{scheme}://{host}:{port}"
+    target = urljoin(f"{origin}{path}", location)
     parts = urlsplit(target)
     new_scheme = parts.scheme or scheme
     new_host = parts.hostname or host
@@ -390,32 +393,75 @@ def load_pilot_ids(path: str) -> list[str]:
 
 
 def parse_catalog(body: bytes) -> list[dict[str, Any]]:
+    """Registros de una pagina del catalogo.
+
+    El BOE devuelve ``"data": ""`` (cadena vacia, no lista) cuando ``offset``
+    supera el final del catalogo.
+    """
     payload = json.loads(body.decode("utf-8"))
     items = payload.get("data")
+    if items == "" or items is None:
+        return []
     if not isinstance(items, list):
         raise ValidationError("El catalogo del BOE no contiene una lista 'data'")
-    state = [
-        item
-        for item in items
-        if isinstance(item, dict)
-        and isinstance(item.get("ambito"), dict)
-        and item["ambito"].get("codigo") == "1"
-    ]
-    state.sort(key=lambda item: str(item.get("identificador", "")))
-    return state
+    return [item for item in items if isinstance(item, dict)]
 
 
-def load_state_catalog(out_dir: str, fecha_corte: str) -> list[str]:
-    body, headers = fetch_with_retries(CATALOG_PATH, "application/json", timeout=120.0)
-    items = parse_catalog(decompress_body(body, headers))
+def load_state_catalog(
+    out_dir: str,
+    fecha_corte: str,
+    page_limit: int = CATALOG_PAGE_LIMIT,
+) -> list[str]:
+    """Recorre el catalogo paginado y guarda el subconjunto estatal."""
+    items: dict[str, dict[str, Any]] = {}
+    seen_ids: set[str] = set()
+    duplicates_skipped = 0
+    total_catalog_records = 0
+    pages_fetched = 0
+    offset = 0
+    previous_ids: tuple[str, ...] = ()
+    while True:
+        path = f"{CATALOG_PATH}?offset={offset}&limit={page_limit}"
+        body, headers = fetch_with_retries(path, "application/json", timeout=120.0)
+        page = parse_catalog(decompress_body(body, headers))
+        if not page:
+            break
+        pages_fetched += 1
+        total_catalog_records += len(page)
+        page_ids = tuple(str(item.get("identificador", "")) for item in page)
+        if page_ids == previous_ids:
+            raise ValidationError(
+                f"El catalogo del BOE repite la misma pagina en offset={offset}; "
+                "no se puede paginar de forma fiable"
+            )
+        previous_ids = page_ids
+        for item in page:
+            boe_id = str(item.get("identificador", ""))
+            if boe_id in seen_ids:
+                duplicates_skipped += 1
+                continue
+            seen_ids.add(boe_id)
+            ambito = item.get("ambito")
+            if isinstance(ambito, dict) and ambito.get("codigo") == "1":
+                items[boe_id] = item
+        if len(page) < page_limit:
+            break
+        offset += page_limit
+    ordered = [items[boe_id] for boe_id in sorted(items)]
     payload = {
         "fecha_corte": fecha_corte,
         "source_api": API_BASE,
-        "total": len(items),
-        "items": items,
+        "pagination": {
+            "page_limit": page_limit,
+            "pages_fetched": pages_fetched,
+            "total_catalog_records": total_catalog_records,
+            "duplicates_skipped": duplicates_skipped,
+        },
+        "total": len(ordered),
+        "items": ordered,
     }
     write_json_atomic(os.path.join(out_dir, "catalog-state.json"), payload)
-    return [str(item["identificador"]) for item in items]
+    return [str(item["identificador"]) for item in ordered]
 
 
 def build_manifest(
@@ -438,6 +484,7 @@ def build_manifest(
                 "rango": metadata["rango"],
                 "ambito": metadata["ambito"],
                 "fecha_actualizacion": metadata["fecha_actualizacion"],
+                "estatus_anulacion": metadata["estatus_anulacion"],
                 "estatus_derogacion": metadata["estatus_derogacion"],
                 "vigencia_agotada": metadata["vigencia_agotada"],
                 "estado_consolidacion": metadata["estado_consolidacion"],
@@ -454,6 +501,21 @@ def build_manifest(
         "missing_analisis_count": sum(1 for law in laws if not law["has_analisis"]),
         "laws": laws,
     }
+
+
+def status_counts(laws: list[dict[str, Any]]) -> dict[str, int]:
+    """Reparte las normas en un unico estado con la precedencia del parser."""
+    counts = {"vigentes": 0, "derogadas": 0, "anuladas": 0, "vigencia_agotada": 0}
+    for law in laws:
+        if law["estatus_anulacion"] == "S":
+            counts["anuladas"] += 1
+        elif law["estatus_derogacion"] == "S":
+            counts["derogadas"] += 1
+        elif law["vigencia_agotada"] == "S":
+            counts["vigencia_agotada"] += 1
+        else:
+            counts["vigentes"] += 1
+    return counts
 
 
 def write_errors(path: str, errors: list[dict[str, Any]]) -> None:
@@ -503,6 +565,8 @@ def main(argv: list[str] | None = None) -> int:
 
     total = len(ids)
     print(f"Modo {mode}: {total} normas, {args.workers} workers, salida {out_dir}", flush=True)
+    verbose = total <= 50
+    progress_every = 250
 
     results: list[EnsureResult] = []
     errors: list[dict[str, Any]] = []
@@ -538,23 +602,32 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 with lock:
                     results.append(result)
-                label = "cache" if result.reused else "ok"
-                print(
-                    f"[{position:>4}/{total}] {label:<5} {boe_id} "
-                    f"{len(result.norm.xml_bytes)} B XML",
-                    flush=True,
-                )
+                if verbose:
+                    label = "cache" if result.reused else "ok"
+                    print(
+                        f"[{position:>4}/{total}] {label:<5} {boe_id} "
+                        f"{len(result.norm.xml_bytes)} B XML",
+                        flush=True,
+                    )
+                elif position % progress_every == 0 or position == total:
+                    with lock:
+                        ok_count = len(results)
+                        error_count = len(errors)
+                    print(
+                        f"[{position:>5}/{total}] {ok_count} ok / {error_count} errores",
+                        flush=True,
+                    )
 
     manifest = build_manifest(fecha_corte, mode, total, results)
     write_json_atomic(os.path.join(out_dir, "manifest.json"), manifest)
     write_errors(os.path.join(out_dir, "errors.jsonl"), errors)
 
-    derogadas = sum(1 for law in manifest["laws"] if law["estatus_derogacion"] == "S")
-    vigentes = len(manifest["laws"]) - derogadas
+    counts = status_counts(manifest["laws"])
     print(
         f"Resumen: {manifest['total_ok']}/{total} ok, {manifest['total_errors']} errores, "
         f"{manifest['missing_analisis_count']} sin <analisis>, "
-        f"{vigentes} vigentes / {derogadas} derogadas",
+        f"{counts['vigentes']} vigentes / {counts['derogadas']} derogadas / "
+        f"{counts['anuladas']} anuladas / {counts['vigencia_agotada']} con vigencia agotada",
         flush=True,
     )
     print(f"Manifiesto: {os.path.join(out_dir, 'manifest.json')}", flush=True)

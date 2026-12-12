@@ -1870,6 +1870,7 @@ def build_corpus(out_dir: str, pilot_path: str | None = None) -> dict:
                 )
                 citation.pop("raw_dotted", None)
                 citation.pop("_prior_non_internal", None)
+                citation["block_id"] = block["id"]
                 citation["block_titulo"] = block["titulo"]
                 layer_b_entries.append(citation)
 
