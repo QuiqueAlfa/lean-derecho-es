@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -17,8 +18,13 @@ import export_results  # noqa: E402
 import generate_lean  # noqa: E402
 
 
-def _block(desig: int, active: bool = True) -> dict:
-    return {"desig": desig, "active": active, "entry": codec.pack_block(desig, active)}
+def _block(desig: int, active: bool = True, block_id: str = "") -> dict:
+    return {
+        "id": block_id,
+        "desig": desig,
+        "active": active,
+        "entry": codec.pack_block(desig, active),
+    }
 
 
 def _synthetic_corpus() -> dict:
@@ -54,7 +60,11 @@ def _synthetic_corpus() -> dict:
                 "boe_id": "BOE-A-2020-00001",
                 "titulo": "Ley activa de prueba",
                 "status": "active",
-                "blocks": [_block(art1), _block(art1), _block(art4, False)],
+                "blocks": [
+                    _block(art1, True, "a1"),
+                    _block(art1, True, "a1_dup"),
+                    _block(art4, False, "a4"),
+                ],
                 "block_count": 3,
                 "active_block_count": 2,
                 "duplicates": [
@@ -321,6 +331,7 @@ class ExportResultsTest(unittest.TestCase):
 
             with open(os.path.join(out_dir, "counts.json"), encoding="utf-8") as handle:
                 counts = json.load(handle)
+            self.assertEqual(counts["fecha_corte"], "2026-01-01T00:00:00Z")
             self.assertEqual(counts["laws"]["total"], 4)
             self.assertEqual(counts["laws"]["by_status"], {
                 "vigentes": 1, "derogadas": 1, "anuladas": 1, "vigencia_agotada": 1,
@@ -386,6 +397,11 @@ class ExportResultsTest(unittest.TestCase):
                 self.assertTrue(item["source_block_id"])
                 self.assertNotEqual(item["source_block_id"], item["target_desig"])
 
+            with open(os.path.join(out_dir, "duplicate-designations.csv"), encoding="utf-8", newline="") as handle:
+                dup_row = next(csv.DictReader(handle))
+            self.assertEqual(dup_row["block_ids"], "c0:b0;c0:b1")
+            self.assertEqual(dup_row["xml_block_ids"], "a1;a1_dup")
+
             before = {
                 name: _read_bytes(os.path.join(out_dir, name))
                 for name in os.listdir(out_dir)
@@ -405,6 +421,7 @@ class ExportResultsTest(unittest.TestCase):
             for artifact in metadata["artifacts"]:
                 path = os.path.join(dataset["root"], *artifact["path"].split("/"))
                 self.assertEqual(hashlib.sha256(_read_bytes(path)).hexdigest(), artifact["sha256"])
+            self.assertEqual(metadata["fecha_corte"], counts["fecha_corte"])
             self.assertEqual(by_path["results/counts.json"]["format"], "json")
             self.assertEqual(by_path["results/dangling-refs.csv"]["rows"], 1)
             self.assertEqual(metadata["build_log"]["jobs"], 12)
@@ -460,6 +477,54 @@ class ExportResultsTest(unittest.TestCase):
                 else []
             )
             self.assertEqual(leftovers, [])
+
+    def test_desig_label_enie_toolchain_detection_and_strict_validation(self):
+        desig_enie = codec.encode_desig("article", 588, 2, letter=27)
+        self.assertEqual(export_results.desig_label(desig_enie), "artículo 588 ter ñ")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "lean-toolchain"), "w", encoding="utf-8", newline="\n") as handle:
+                handle.write("leanprover/lean4:v4.36.0\n")
+            with mock.patch.object(
+                export_results,
+                "_command_first_line",
+                side_effect=["Lean (version 4.36.0)", "Lake version 5.0.0"],
+            ):
+                tc = export_results.detect_toolchain(tmp, {})
+            self.assertEqual(tc["lean_toolchain"], "leanprover/lean4:v4.36.0")
+            self.assertEqual(tc["lean_version"], "Lean (version 4.36.0)")
+            self.assertEqual(tc["lake_version"], "Lake version 5.0.0")
+
+            with mock.patch.object(export_results, "_command_first_line", return_value=None):
+                fallback = export_results.detect_toolchain(
+                    tmp, {"lean_toolchain": "leanprover/lean4:v4.9.0", "lake_version": "Lake fallback"}
+                )
+            self.assertEqual(fallback["lean_version"], "v4.36.0")
+            self.assertEqual(fallback["lake_version"], "Lake fallback")
+
+        # Discrepancia de fecha_corte entre parsed_corpus y manifest debe abortar sin escribir salida.
+        with tempfile.TemporaryDirectory() as tmp:
+            dataset = _make_dataset(tmp)
+            with open(dataset["parsed"], encoding="utf-8") as handle:
+                parsed = json.load(handle)
+            parsed["fecha_corte"] = "20260102"
+            with open(dataset["parsed"], "w", encoding="utf-8", newline="\n") as handle:
+                json.dump(parsed, handle, ensure_ascii=False)
+            out_dir = os.path.join(tmp, "results")
+            self.assertNotEqual(_run_quiet(_args(dataset, out_dir)), 0)
+            self.assertFalse(os.path.exists(os.path.join(out_dir, "counts.json")))
+
+        # Discrepancia en subestados inactivos (repealed vs expired con igual total activo) debe abortar.
+        with tempfile.TemporaryDirectory() as tmp:
+            dataset = _make_dataset(tmp)
+            with open(dataset["parsed"], encoding="utf-8") as handle:
+                parsed = json.load(handle)
+            parsed["laws"][1]["status"] = "expired"
+            with open(dataset["parsed"], "w", encoding="utf-8", newline="\n") as handle:
+                json.dump(parsed, handle, ensure_ascii=False)
+            out_dir = os.path.join(tmp, "results")
+            self.assertNotEqual(_run_quiet(_args(dataset, out_dir)), 0)
+            self.assertFalse(os.path.exists(os.path.join(out_dir, "counts.json")))
 
 
 if __name__ == "__main__":

@@ -11,8 +11,8 @@
       "format": "txt",
       "path": "results/build-log.txt",
       "rows": null,
-      "sha256": "ab9d965ce3b93400b730d607a9756145b6883a892f5b24708a683d74e0a5ff06",
-      "size_bytes": 89765
+      "sha256": "4c461611a7095d9fb27332350ac0f288dac5ce10f732d57163d291e105b1ed26",
+      "size_bytes": 90222
     },
     {
       "format": "csv",
@@ -25,43 +25,43 @@
       "format": "json",
       "path": "results/counts.json",
       "rows": null,
-      "sha256": "226a2a37a3a8657c3f754dad51fec91458e933cf7e4099dd4b1d8601f15201a5",
-      "size_bytes": 2174
+      "sha256": "b31b099bde4454af2727b75880fa2c1ea2702684fe294e79cc63864409bceb77",
+      "size_bytes": 2184
     },
     {
       "format": "csv",
       "path": "results/dangling-refs.csv",
-      "rows": 1358,
-      "sha256": "1df24b6a72b5dc1940a70441da33d614c5187cdceeff292150a6043f18c06231",
-      "size_bytes": 778534
+      "rows": 506,
+      "sha256": "06a1aa1cc856b9ba0f2b2b584482686841e583e6a110993fda0519b34d93d56f",
+      "size_bytes": 307067
     },
     {
       "format": "csv",
       "path": "results/duplicate-designations.csv",
-      "rows": 864,
-      "sha256": "c291c5bdc9d780deb8e2cb5bc1364a544b86d113a6563b4665bc0f499e84e17f",
-      "size_bytes": 254727
+      "rows": 854,
+      "sha256": "ec5f0c2a165014e3b96a3faf353e4c288d0aafdf1dfe9c04ac810cfa8b2d2e56",
+      "size_bytes": 266308
     },
     {
       "format": "csv",
       "path": "results/inactive-refs.csv",
-      "rows": 11474,
-      "sha256": "57c1bcfd18a422a7b7728c60e4fb8f7da8d21aebb176d75b65a0dacdf2e2c05a",
-      "size_bytes": 5878084
+      "rows": 12859,
+      "sha256": "3454d739020ea311dd25e9012f91191569e7510a3a960d9a8f383dcb865f588e",
+      "size_bytes": 6690078
     },
     {
       "format": "csv.gz",
       "path": "results/unresolved-refs.csv.gz",
-      "rows": 85161,
-      "sha256": "c74991491c2bdeea5be54fe1ec8cd4dcbefb49b2485f8fa7e7a7101970c482c2",
-      "size_bytes": 1877861
+      "rows": 76973,
+      "sha256": "5d570fe0fff5fcbf2d753e357f4d95b456101bd9139a1d233819a9193f88bd1f",
+      "size_bytes": 1738716
     }
   ],
   "build_log": {
     "jobs": 3567,
     "path": "results/build-log.txt",
-    "sha256": "ab9d965ce3b93400b730d607a9756145b6883a892f5b24708a683d74e0a5ff06",
-    "size_bytes": 89765
+    "sha256": "4c461611a7095d9fb27332350ac0f288dac5ce10f732d57163d291e105b1ed26",
+    "size_bytes": 90222
   },
   "catalog": {
     "duplicates_skipped": 0,
@@ -73,9 +73,9 @@
   "fecha_corte": "2026-12-12T21:09:49Z",
   "inputs_sha256": {
     "catalog_state": "dda2cd1465fb0c28c6f9e3cb5ea50a692717ff5c1afff5037952bd36cce3d689",
-    "gen_summary": "b667d542054911b1ab07d94af6af6af6f47846de29f1f67e73dd9b34740294cb",
+    "gen_summary": "581b5e1dd7212882df84bdb63183a5c25f813430b5f581e65c00ab17d26a4433",
     "manifest": "55a15ea0ba24615d046401a8c4ce47e8db587fc3de52ea5d559f342259c22230",
-    "parsed_corpus": "6a8f3a4e7e69a4ce956abc80136b5848e16d4c68e66f5614eb25614e2bb2bde7"
+    "parsed_corpus": "f9e9b8491afa9522d8a04a18c8d456cadf8134e1af67a2c7cbbe53a14d559de4"
   },
   "manifest": {
     "missing_analisis_count": 0,
@@ -88,6 +88,6 @@
   "toolchain": {
     "lake_version": "Lake version 5.0.0-src+611c117 (Lean version 4.36.0)",
     "lean_toolchain": "leanprover/lean4:v4.36.0",
-    "lean_version": "v4.36.0"
+    "lean_version": "Lean (version 4.36.0, x86_64-w64-windows-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)"
   }
 }
