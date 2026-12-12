@@ -28,6 +28,8 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -141,6 +143,87 @@ def boe_url(boe_id: str) -> str:
     return BOE_URL_TEMPLATE.format(boe_id=boe_id) if boe_id else ""
 
 
+def compact_date(value: str) -> str:
+    return re.sub(r"\D", "", value or "")[:8]
+
+
+def iso_fecha_corte(catalog: dict, manifest: dict, parsed: dict, summary: dict) -> str:
+    """Devuelve ``fecha_corte`` en formato ISO consistente a partir de los artefactos."""
+    for source in (catalog, manifest, parsed, summary):
+        raw = str(source.get("fecha_corte") or "").strip()
+        if re.match(r"^\d{4}-\d{2}-\d{2}", raw):
+            return raw
+    for source in (catalog, manifest, parsed, summary):
+        compact = compact_date(str(source.get("fecha_corte") or ""))
+        if len(compact) == 8:
+            return f"{compact[:4]}-{compact[4:6]}-{compact[6:8]}"
+    return ""
+
+
+def _resolve_tool(name: str) -> str | None:
+    found = shutil.which(name)
+    if found:
+        return found
+    elan_home = os.environ.get("ELAN_HOME", "").strip()
+    if elan_home:
+        for candidate in (name, f"{name}.exe"):
+            path = os.path.join(elan_home, "bin", candidate)
+            if os.path.isfile(path):
+                return path
+    return None
+
+
+def _command_first_line(cmd: list[str], cwd: str) -> str | None:
+    executable = _resolve_tool(cmd[0])
+    if not executable:
+        return None
+    try:
+        proc = subprocess.run(
+            [executable, *cmd[1:]],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    for line in proc.stdout.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped
+    return None
+
+
+def detect_toolchain(root: str, bench_environment: dict) -> dict[str, str | None]:
+    """Obtiene versiones de Lean y Lake del entorno, con ``bench-scale.json`` como respaldo."""
+    toolchain_path = os.path.join(root, "lean-toolchain")
+    lean_toolchain = None
+    if os.path.isfile(toolchain_path):
+        with open(toolchain_path, "r", encoding="utf-8") as handle:
+            lean_toolchain = handle.read().strip() or None
+
+    lean_version = _command_first_line(["lean", "--version"], cwd=root)
+    if not lean_version and lean_toolchain:
+        lean_version = lean_toolchain.split(":")[-1] or None
+    if not lean_version:
+        lean_version = bench_environment.get("lean_toolchain", "").split(":")[-1] or None
+
+    lake_version = _command_first_line(["lake", "--version"], cwd=root)
+    if not lake_version:
+        lake_version = bench_environment.get("lake_version") or None
+
+    return {
+        "lean_toolchain": lean_toolchain,
+        "lean_version": lean_version,
+        "lake_version": lake_version,
+    }
+
+
 def desig_label(desig: int) -> str:
     kind = codec.desig_kind(desig)
     num = codec.desig_num(desig)
@@ -159,7 +242,13 @@ def desig_label(desig: int) -> str:
     if sub:
         text += f".{sub}"
     if letter:
-        text += f" {chr(96 + letter) if letter <= 26 else 'n' + str(letter)}"
+        if letter == 27:
+            letter_text = "ñ"
+        elif 1 <= letter <= 26:
+            letter_text = chr(96 + letter)
+        else:
+            letter_text = f"n{letter}"
+        text += f" {letter_text}"
     return text
 
 
@@ -308,6 +397,19 @@ def build_counts(manifest: dict, catalog: dict, parsed: dict, summary: dict, the
     manifest_laws = manifest.get("laws", [])
     summary_counts = summary.get("counts", {})
 
+    date_sources = {
+        "manifest": compact_date(str(manifest.get("fecha_corte") or "")),
+        "parsed_corpus": compact_date(str(parsed.get("fecha_corte") or "")),
+        "gen_summary": compact_date(str(summary.get("fecha_corte") or "")),
+    }
+    catalog_date = compact_date(str(catalog.get("fecha_corte") or ""))
+    if catalog_date:
+        date_sources["catalog_state"] = catalog_date
+    if any(len(value) != 8 for value in date_sources.values()):
+        errors.append(f"fecha_corte invalida o ausente en artefactos: {date_sources}")
+    elif len(set(date_sources.values())) > 1:
+        errors.append(f"fecha_corte inconsistente entre artefactos: {date_sources}")
+
     status_counts = {"vigentes": 0, "derogadas": 0, "anuladas": 0, "vigencia_agotada": 0}
     for law in manifest_laws:
         if law.get("estatus_anulacion") == "S":
@@ -319,8 +421,23 @@ def build_counts(manifest: dict, catalog: dict, parsed: dict, summary: dict, the
         else:
             status_counts["vigentes"] += 1
 
+    parsed_status_map = {
+        "active": "vigentes",
+        "repealed": "derogadas",
+        "annulled": "anuladas",
+        "expired": "vigencia_agotada",
+    }
+    parsed_status_counts = {"vigentes": 0, "derogadas": 0, "anuladas": 0, "vigencia_agotada": 0}
+    for law in laws:
+        raw_status = law.get("status")
+        mapped = parsed_status_map.get(raw_status)
+        if mapped is None:
+            errors.append(f"norma {law.get('boe_id', '')}: estado desconocido {raw_status!r}")
+            continue
+        parsed_status_counts[mapped] += 1
+
     laws_total = len(laws)
-    laws_active = sum(1 for law in laws if law.get("status") == "active")
+    laws_active = parsed_status_counts["vigentes"]
     blocks_total = sum(len(law.get("blocks", [])) for law in laws)
     blocks_active = sum(
         1 for law in laws for block in law.get("blocks", []) if block.get("active")
@@ -338,11 +455,12 @@ def build_counts(manifest: dict, catalog: dict, parsed: dict, summary: dict, the
         errors.append(
             f"normas: parsed_corpus tiene {laws_total} pero el manifiesto {len(manifest_laws)}"
         )
-    if status_counts["vigentes"] != laws_active:
-        errors.append(
-            f"normas activas: manifiesto {status_counts['vigentes']} frente "
-            f"parsed_corpus {laws_active}"
-        )
+    for status_name in ("vigentes", "derogadas", "anuladas", "vigencia_agotada"):
+        if status_counts[status_name] != parsed_status_counts[status_name]:
+            errors.append(
+                f"estado {status_name}: manifiesto {status_counts[status_name]} frente "
+                f"parsed_corpus {parsed_status_counts[status_name]}"
+            )
     if sum(status_counts.values()) != laws_total:
         errors.append("estados del manifiesto no suman el total de normas")
 
@@ -409,7 +527,7 @@ def build_counts(manifest: dict, catalog: dict, parsed: dict, summary: dict, the
     }
 
     return {
-        "fecha_corte": parsed.get("fecha_corte", manifest.get("fecha_corte", "")),
+        "fecha_corte": iso_fecha_corte(catalog, manifest, parsed, summary),
         "laws": {
             "total": laws_total,
             "active": laws_active,
@@ -504,14 +622,22 @@ def build_csvs(parsed: dict) -> dict[str, tuple[list[str], list[list[str]]]]:
         "desig_label",
         "count",
         "block_ids",
+        "xml_block_ids",
         "boe_url",
     ]
     duplicate_rows: list[list[str]] = []
     for law in sorted(laws, key=lambda item: (item.get("boe_id", ""), item.get("law_id", 0))):
+        law_blocks = law.get("blocks", [])
         for duplicate in law.get("duplicates", []):
             positions = duplicate.get("positions", [])
             block_ids = ";".join(
                 f"c{position.get('chunk', 0)}:b{position.get('block', 0)}"
+                for position in positions
+            )
+            xml_block_ids = ";".join(
+                str(law_blocks[position["index"]].get("id") or "")
+                if isinstance(position.get("index"), int) and 0 <= position["index"] < len(law_blocks)
+                else ""
                 for position in positions
             )
             desig = int(duplicate.get("desig") or 0)
@@ -523,6 +649,7 @@ def build_csvs(parsed: dict) -> dict[str, tuple[list[str], list[list[str]]]]:
                     desig_label(desig),
                     str(duplicate.get("count", 0)),
                     block_ids,
+                    xml_block_ids,
                     boe_url(law.get("boe_id", "")),
                 ]
             )
@@ -679,11 +806,7 @@ def run_export(args: argparse.Namespace) -> int:
         except (OSError, ValueError, AttributeError):
             bench_environment = {}
 
-    toolchain_path = os.path.join(args.root, "lean-toolchain")
-    lean_toolchain = None
-    if os.path.isfile(toolchain_path):
-        with open(toolchain_path, "r", encoding="utf-8") as handle:
-            lean_toolchain = handle.read().strip() or None
+    toolchain = detect_toolchain(args.root, bench_environment)
 
     inputs = {
         "catalog_state": args.catalog,
@@ -700,14 +823,8 @@ def run_export(args: argparse.Namespace) -> int:
 
     pagination = catalog.get("pagination", {})
     metadata = {
-        "fecha_corte": catalog.get("fecha_corte")
-        or manifest.get("fecha_corte")
-        or counts["fecha_corte"],
-        "toolchain": {
-            "lean_toolchain": lean_toolchain,
-            "lean_version": bench_environment.get("lean_toolchain", "").split(":")[-1] or None,
-            "lake_version": bench_environment.get("lake_version"),
-        },
+        "fecha_corte": counts["fecha_corte"],
+        "toolchain": toolchain,
         "catalog": {
             "pages_fetched": pagination.get("pages_fetched"),
             "page_limit": pagination.get("page_limit"),

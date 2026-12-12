@@ -45,8 +45,50 @@ from codec import (  # noqa: E402
 )
 
 NOTE_CLASSES = {"nota_pie", "nota_pie_2", "nota_inicial", "textoCompleto"}
+INLINE_TAGS = {
+    "span",
+    "sup",
+    "sub",
+    "i",
+    "b",
+    "em",
+    "strong",
+    "a",
+    "abbr",
+    "u",
+    "small",
+    "mark",
+}
 EXCLUDED_TIPOS = {"firma", "nota_inicial"}
 STRUCTURAL_TIPOS = {"precepto", "encabezado", "cabecera", "preambulo", "parte_dispositiva"}
+
+_INACTIVE_STATUS_WORDS = r"(?:derogad[oa]s?|suprimid[oa]s?|anulad[oa]s?|sin\s+contenido)"
+BLOCK_INACTIVE_HEADER_RE = re.compile(
+    r"^(?P<prefix>(?:art(?:iculo|iculos|s)?\.?|disposicion\s+(?:adicional|transitoria|derogatoria|final)|anexo|regla)\b[^\n]{0,90}?)?"
+    rf"\(\s*{_INACTIVE_STATUS_WORDS}\s*\)\.?"
+    r"(?:\s*(?:(?:se\s+)?(?:deroga[n]?|suprime[n]?|anula[n]?|deja[n]?\s+sin\s+contenido)"
+    r"|(?:derogad[oa]s?|suprimid[oa]s?|anulad[oa]s?|dejad[oa]s?\s+sin\s+contenido))\b.*)?$",
+    re.IGNORECASE,
+)
+BLOCK_INACTIVE_PLAIN_RE = re.compile(
+    r"^(?P<prefix>(?:art(?:iculo|iculos|s)?\.?|disposicion\s+(?:adicional|transitoria|derogatoria|final)|anexo|regla)\b[^\n]{0,90}?[.:]\s*)?"
+    rf"(?:(?:queda[n]?\s+)?{_INACTIVE_STATUS_WORDS}|dejad[oa]s?\s+sin\s+contenido)\.?$",
+    re.IGNORECASE,
+)
+BLOCK_INACTIVE_PREFIX_FORBIDDEN_RE = re.compile(
+    r"\b(?:apartado|apdo|ley|decreto|reglamento|orden|conforme|segun|establece|dispone|aplicara)\b"
+    r"|(?<!^)\b(?:art\.?|articulo)\b",
+    re.IGNORECASE,
+)
+BLOCK_ARTICLE_RANGE_RE = re.compile(
+    r"^art(?:[ií]culos?|s)?\.?\s*(\d{1,5})(?:\s*[-–—]\s*|\s+(?:a|al|y)\s+)(\d{1,5})\.?$",
+    re.IGNORECASE,
+)
+DISP_DOT_SUB_RE = re.compile(
+    r"^\.\s*(?:(?P<sub>\d{1,3})|(?P<word>uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez"
+    r"|primero|primera|segundo|segunda|tercero|tercera|cuarto|cuarta|quinto|quinta|unico|unica))"
+    r"(?:\s*(?:\.\s*|\s+)(?P<letter>[a-zñ])\)?)?(?=\s*(?:de\b|del\b|en\b|,|;|y\b|e\b|o\b|u\b))",
+)
 
 # Cabeceras jerarquicas que se repiten legitimamente bajo distintos Titulos/Libros.
 HEADING_KINDS = {8, 9, 10, 11, 12}
@@ -162,8 +204,8 @@ DISP_KIND_NAME = {
 }
 
 STATUTE_RE = re.compile(
-    r"\b(ley\s+org[áa]nica|ley|real\s+decreto\s+legislativo|real\s+decreto-ley"
-    r"|real\s+decreto\s+ley|real\s+decreto)\s+(\d{1,4})\s*/\s*(\d{4})",
+    r"(?<!-)\b(ley\s+org[áa]nica|ley|real\s+decreto\s+legislativo|real\s+decreto-ley"
+    r"|real\s+decreto\s+ley|real\s+decreto|rd-l|rdl)\s*,?\s*(\d{1,4})\s*/\s*(\d{4})\b",
     re.IGNORECASE,
 )
 STATUTE_KIND = {
@@ -173,7 +215,42 @@ STATUTE_KIND = {
     "real decreto-ley": "real decreto-ley",
     "real decreto ley": "real decreto-ley",
     "real decreto": "real decreto",
+    "rd-l": "real decreto-ley",
+    "rdl": "real decreto-ley",
 }
+NON_STATE_DECREE_RE = re.compile(
+    r"\bdecreto(?:\s+legislativo|-ley|\s+ley)?\s*,?\s*\d{1,4}\s*/\s*\d{4}\b",
+    re.IGNORECASE,
+)
+MONTH_MAP = {
+    "enero": 1,
+    "febrero": 2,
+    "marzo": 3,
+    "abril": 4,
+    "mayo": 5,
+    "junio": 6,
+    "julio": 7,
+    "agosto": 8,
+    "septiembre": 9,
+    "setiembre": 9,
+    "octubre": 10,
+    "noviembre": 11,
+    "diciembre": 12,
+}
+STATUTE_DATE_RE = re.compile(
+    r"^\s*,?\s*de\s+(\d{1,2})\s+de\s+([a-z]+)\b",
+    re.IGNORECASE,
+)
+REGLAMENTO_OF_LAW_RE = re.compile(
+    r"\breglamento\s+(?:general\s+)?(?:de\s+(?:ejecucion\s+de\s+|desarrollo\s+de\s+|aplicacion\s+de\s+)?"
+    r"|para\s+la\s+(?:aplicacion|ejecucion|desarrollo)\s+de\s+)(?:la\s+|el\s+)?$",
+    re.IGNORECASE,
+)
+APPROVED_BY_DECREE_RE = re.compile(
+    r"\baprobad[oa]\s+por\s+(?:el\s+)?(?P<kind>real\s+decreto(?:\s+legislativo|-ley|\s+ley)?|decreto)"
+    r"\s*,?\s*(?P<num>\d{1,4})\s*/\s*(?P<year>\d{4})\b",
+    re.IGNORECASE,
+)
 
 # Marcadores autonomicos o forales ligados a la mencion de una norma.
 AUTONOMIC_PREFIX_RE = re.compile(
@@ -201,6 +278,14 @@ AUTONOMIC_AFTER_STATUTE_RE = re.compile(
     rf"(?:{_AUTONOMIC_ENTITIES})\b",
     re.IGNORECASE,
 )
+AUTONOMIC_TITLE_SUFFIX_RE = re.compile(
+    rf"\b(?:de\s+la|del|de\s+el|de\s+las|de)\s+(?P<entity>{_AUTONOMIC_ENTITIES})\b"
+    r"|\b(?P<gentilicio>vasc[oa]s?|catalan(?:a|es|as)?|galleg[oa]s?|andaluz(?:a|as|es)?"
+    r"|navarr[oa]s?|valencian[oa]s?|aragones(?:a|as|es)?|asturian[oa]s?|canari[oa]s?"
+    r"|cantabr[oa]s?|extremen[oa]s?|balear(?:es)?|madrilen[oa]s?|murcian[oa]s?"
+    r"|riojan[oa]s?|castellano[-\s]mancheg[oa]s?|castellano[-\s]leones(?:a|as|es)?)\b",
+    re.IGNORECASE,
+)
 
 # Nombres canonicos que aparecen sin numero ni fecha. Se resuelven solo si
 # apuntan a una unica norma del corpus; si hay homonimos se marca ambiguo.
@@ -208,15 +293,20 @@ CANONICAL_LAWS = {
     "constitucion espanola": ("BOE-A-1978-31229",),
     "la constitucion": ("BOE-A-1978-31229",),
     "codigo civil": ("BOE-A-1889-4763",),
+    "codigo de comercio": ("BOE-A-1885-6627",),
+    "codigo penal militar": ("BOE-A-1985-25779", "BOE-A-2015-11070"),
     "codigo penal": ("BOE-A-1995-25444",),
     "ley de enjuiciamiento civil": ("BOE-A-2000-323",),
     "ley de enjuiciamiento criminal": ("BOE-A-1882-6036",),
     "ley general tributaria": ("BOE-A-2003-23186",),
+    "ley general de sanidad": ("BOE-A-1986-10499",),
+    "ley de contrato de seguro": ("BOE-A-1980-22501",),
     "ley organica del poder judicial": ("BOE-A-1985-12666",),
     "ley del poder judicial": ("BOE-A-1985-12666",),
     "ley reguladora de las bases del regimen local": ("BOE-A-1985-5392",),
     "ley de bases del regimen local": ("BOE-A-1985-5392",),
     "ley de contratos del sector publico": ("BOE-A-2017-12902",),
+    "ley de contratos de las administraciones publicas": (),
     "ley organica de proteccion de datos": ("BOE-A-2018-16673",),
     "ley de proteccion de datos": ("BOE-A-2018-16673",),
     "ley organica del regimen electoral general": ("BOE-A-1985-11672",),
@@ -232,30 +322,116 @@ CANONICAL_LAWS = {
     "ley de regimen juridico del sector publico": ("BOE-A-2015-10566",),
     "estatuto de los trabajadores": ("BOE-A-1995-7730", "BOE-A-2015-11430"),
     "ley general de la seguridad social": ("BOE-A-1994-14960", "BOE-A-2015-11724"),
+    "texto refundido de la ley concursal": ("BOE-A-2020-4859",),
+    "ley concursal": ("BOE-A-2003-13813", "BOE-A-2020-4859"),
+    "texto refundido de la ley del impuesto sobre sociedades": ("BOE-A-2004-4456",),
+    "trlis": ("BOE-A-2004-4456",),
+    "reglamento de planeamiento urbanistico": ("BOE-A-1978-23729",),
+    "reglamento del dominio publico hidraulico": ("BOE-A-1986-10638",),
+    "rdph": ("BOE-A-1986-10638",),
+    "texto refundido de la ley de aguas": ("BOE-A-2001-14276",),
+    "trla": ("BOE-A-2001-14276",),
+    "texto refundido de la ley de clases pasivas del estado": ("BOE-A-1987-12636",),
+    "texto refundido de ley de clases pasivas del estado": ("BOE-A-1987-12636",),
+    "ley de clases pasivas del estado": ("BOE-A-1987-12636",),
+    "lorafna": ("BOE-A-1982-20824",),
+    "lott": ("BOE-A-1987-17803",),
 }
 CANONICAL_PATTERNS = sorted(
     (
-        (re.compile(r"\b" + re.escape(name) + r"\b"), ids)
+        (re.compile(r"\b" + re.escape(name) + r"\b"), name, ids)
         for name, ids in CANONICAL_LAWS.items()
     ),
     key=lambda item: len(item[0].pattern),
     reverse=True,
 )
 LEGAL_MENTION_RE = re.compile(
-    r"\b(ley|codigo|estatuto|constitucion|real\s+decreto|directiva"
+    r"\b(ley|codigo|estatuto|constitucion|real\s+decreto|decreto|directiva"
     r"|reglamento|tratado|convenio|concierto|orden)\b",
     re.IGNORECASE,
 )
+EXTERNAL_LEGAL_BEFORE_PRESENT_RE = re.compile(
+    r"\b(?:ley|codigo|estatuto|constitucion|real\s+decreto|decreto|directiva"
+    r"|reglamento|tratado|convenio|orden\s+(?:ministerial|de\s+\d|[a-z]{2,4}/\d))\b",
+    re.IGNORECASE,
+)
 PRESENT_LAW_RE = re.compile(
-    r"\b(?:de\s+|en\s+)?(?:la\s+|el\s+)?(?:presente|esta|este)\s+"
-    r"(?:ley(?:\s+organica)?|norma|texto(?:\s+refundido)?|codigo|real\s+decreto)\b",
+    r"\b(?:del\s+|de\s+|en\s+)?(?:la\s+|el\s+)?(?:presente|esta|este)\s+"
+    r"(?:ley(?:\s+organica)?|norma|texto(?:\s+refundido)?|codigo"
+    r"|real\s+decreto(?:\s+legislativo|-ley|\s+ley)?)\b",
+    re.IGNORECASE,
+)
+PRESENT_EXTENDED_LAW_RE = re.compile(
+    r"\b(?:del\s+|de\s+|en\s+)?(?:la\s+|el\s+)?(?:presente|esta|este)\s+"
+    r"(?P<noun>reglamento|orden|estatuto)\b",
     re.IGNORECASE,
 )
 EU_MENTION_RE = re.compile(
-    r"\b(union\s+europea|derecho\s+de\s+la\s+union|directiva|reglamento\s*\(ue\)"
-    r"|reglamento\s*\(ce\)|tratado\s+de|convenio\s+de)\b",
+    r"\b(?:union\s+europea|derecho\s+de\s+la\s+union|directiva|tratado\s+de|convenio\s+de)\b"
+    r"|\breglamento(?:\s+(?:delegado|de\s+ejecucion))?\s*"
+    r"(?:\(\s*(?:ue|ce|cee|euratom)\s*\)(?!\w)|(?:ue|ce|cee|euratom)\b)",
     re.IGNORECASE,
 )
+REFORM_CLAUSE_RE = re.compile(
+    r"\b(?:"
+    r"(?:en|segun|con)\s+(?:la\s+|las\s+)?redaccion(?:es)?\s+(?:dad[ao]s?|por)\b"
+    r"|(?:modificad[oa]s?|anadid[oa]s?|introducid[oa]s?|redactad[oa]s?|derogad[oa]s?|suprimid[oa]s?)"
+    r"\s+(?:por|en\s+virtud\s+de)\b"
+    r"|que\s+(?:pasa[n]?\s+a\s+tener|queda[n]?\s+redactad[oa]s?)\b"
+    r"|quedando\s+redactad[oa]s?\b"
+    r"|queda[n]?\s+redactad[oa]s?\b"
+    r"|con\s+el\s+siguiente\s+texto\s*:"
+    r"|con\s+la\s+siguiente\s+redaccion\s*:"
+    r")",
+    re.IGNORECASE,
+)
+PAREN_HISTORICAL_RE = re.compile(
+    r"\([^()]{0,220}?\b(?:anadid[oa]s?|modificad[oa]s?|introducid[oa]s?|redactad[oa]s?"
+    r"|derogad[oa]s?|suprimid[oa]s?|en\s+la\s+redaccion|segun\s+(?:la\s+)?redaccion)\b[^()]{0,220}?\)",
+    re.IGNORECASE,
+)
+NEXT_PRECEPT_RE = re.compile(
+    r"\b(?:art[ií]culos?|arts?\.|disposici[oó]n(?:es)?)\b",
+    re.IGNORECASE,
+)
+IMMEDIATE_PRECEPT_COORD_RE = re.compile(
+    r"^\s*(?:,\s*|(?:y|e|o|u)\s+)(?:(?:el|la|los|las|al|del)\s+)?$",
+    re.IGNORECASE,
+)
+UNKNOWN_ACRONYM_RE = re.compile(
+    r"(?:^|[\s,(])(?:del|de\s+la|de\s+el)\s+([A-ZÁÉÍÓÚÑ]{2,10})\b"
+)
+LOCAL_ACRONYM_DEF_RE = re.compile(r"\(([A-ZÁÉÍÓÚÑ]{2,10})\)")
+IGNORED_ACRONYMS = {
+    "TITULO",
+    "TÍTULO",
+    "CAPITULO",
+    "CAPÍTULO",
+    "LIBRO",
+    "SECCION",
+    "SECCIÓN",
+    "ANEXO",
+    "ANEJO",
+    "ARTICULO",
+    "ARTÍCULO",
+    "APARTADO",
+    "PARRAFO",
+    "PÁRRAFO",
+    "DISPOSICION",
+    "DISPOSICIÓN",
+    "I",
+    "II",
+    "III",
+    "IV",
+    "V",
+    "VI",
+    "VII",
+    "VIII",
+    "IX",
+    "X",
+    "XI",
+    "XII",
+}
 
 # Anaforas post-cita ("de la citada ley", "de dicha norma", "de la misma", "del referido codigo").
 _ANAPHORA_MOD = (
@@ -291,7 +467,7 @@ MODIFYING_BLOCK_HEADER_RE = re.compile(
     r"|constitucion|orden\s+(?:ministerial|[a-z]{2,4}/\d))\b"
     r"|\bqueda\s+modificad[oa]\s+(?:como\s+sigue|en\s+los\s+(?:siguientes\s+)?terminos)"
     r"|\bse\s+modifica[n]?\s+(?:la|el)\s+(?:ley|real\s+decreto|codigo|texto\s+refundido|estatuto\b)"
-    r"|\bdisposicion\s+derogatoria\b"
+    r"|^\s*disposicion\s+derogatoria\b"
     r"|\bse\s+derogan?\s+las\s+siguientes\s+disposiciones\b",
     re.IGNORECASE,
 )
@@ -342,16 +518,24 @@ ABBREV_BEFORE_DOT = {
 
 # Verbos o conectores que cierran el sintagma nominal de la cita e inician otra clausula.
 CLAUSE_BREAK_RE = re.compile(
-    r"\b(?:establece[n]?|dispone[n]?|regula[n]?|determina[n]?|preve[n]?|senala[n]?"
+    r":"
+    r"|\b(?:establece[n]?|dispone[n]?|regula[n]?|determina[n]?|preve[n]?|senala[n]?"
     r"|indica[n]?|exige[n]?|permite[n]?|prohibe[n]?|impone[n]?|confiere[n]?|atribuye[n]?"
     r"|constituye[n]?|tiene[n]?|tienen|contiene[n]?|acordara[n]?|dicta[n]?"
     r"|sera[n]?|podra[n]?|debera[n]?|tendra[n]?|habra[n]?|resultara[n]?|correspondera[n]?"
-    r"|al\s+amparo\s+de|de\s+conformidad\s+con|sin\s+perjuicio\s+de|con\s+arreglo\s+a"
+    r"|al\s+amparo\s+de(?:l|\s+la|\s+lo|\s+los|\s+las)?|de\s+conformidad\s+con"
+    r"|sin\s+perjuicio\s+de(?:l|\s+la|\s+lo|\s+los|\s+las)?|con\s+arreglo\s+a"
+    r"|a\s+(?:los\s+)?efectos\s+de(?:l|\s+la|\s+lo|\s+los|\s+las)?"
+    r"|en\s+los\s+terminos\s+(?:previstos|establecidos|dispuestos)\s+en"
+    r"|por\s+lo\s+(?:dispuesto|establecido|previsto|regulado)\s+en"
+    r"|para\s+los\s+beneficiarios|ni\s+a"
+    r"|(?:y|e|o|u)\s+(?:en|a)\s+(?:el|la|los|las)|asi\s+como\s+(?:en|a)"
     r"|excepto\s+en|salvo\s+en|salvo\s+lo|por\s+el\s+regulado|por\s+lo\s+regulado"
     r"|cuando\s+|siempre\s+que\s+|donde\s+|ante\s+(?:la|el|los|las)\b"
     r"|que\s+(?:tiene[n]?|establece[n]?|regula[n]?|dispone[n]?|se\s+)"
     r"|se\s+(?:dicta[n]?|aplicara[n]?|regira[n]?|entendera[n]?|incrementara[n]?|computara[n]?"
     r"|ajustara[n]?|tramitara[n]?|resolvera[n]?|efectuara[n]?|realizara[n]?|hara[n]?"
+    r"|declara[n]?|estructur\w*"
     r"|estara|procedera|considerara[n]?|tendran?|podra[n]?|debera[n]?))\b",
     re.IGNORECASE,
 )
@@ -370,13 +554,22 @@ def _element_is_note(element: ET.Element) -> bool:
     return any(cls in NOTE_CLASSES or cls.lower().startswith("nota") for cls in classes)
 
 
+def _local_tag(element: ET.Element) -> str:
+    return element.tag.rsplit("}", 1)[-1].lower()
+
+
 def _collect_text(element: ET.Element, parts: list[str]) -> None:
-    if element.tag.lower().endswith("blockquote") or _element_is_note(element):
+    if _local_tag(element) == "blockquote" or _element_is_note(element):
         return
     if element.text:
         parts.append(element.text)
     for child in element:
+        is_inline = _local_tag(child) in INLINE_TAGS
+        if not is_inline:
+            parts.append(" ")
         _collect_text(child, parts)
+        if not is_inline:
+            parts.append(" ")
         if child.tail:
             parts.append(child.tail)
 
@@ -385,7 +578,7 @@ def version_text(version: ET.Element) -> str:
     """Texto de la version sin notas editoriales ni bloques blockquote."""
     parts: list[str] = []
     _collect_text(version, parts)
-    return normalize_text(" ".join(parts))
+    return normalize_text("".join(parts))
 
 
 def select_version(bloque: ET.Element, fecha_corte: str) -> ET.Element | None:
@@ -412,10 +605,50 @@ def block_inactive(bloque: ET.Element, chosen: ET.Element, text: str, fecha_cort
     expiry = compact_date(bloque.get("fecha_caducidad") or chosen.get("fecha_caducidad") or "")
     if expiry and expiry <= fecha_corte:
         return True
-    body = strip_accents(text).lower().strip(" .:;-")
+    normalized = strip_accents(text).lower().strip()
+    body = normalized.strip(" .:;-")
     if not body:
         return True
-    return body in {"derogado", "suprimido", "anulado", "(derogado)", "(suprimido)", "(anulado)"}
+    if body in {
+        "derogado",
+        "derogada",
+        "derogados",
+        "derogadas",
+        "suprimido",
+        "suprimida",
+        "suprimidos",
+        "suprimidas",
+        "anulado",
+        "anulada",
+        "anulados",
+        "anuladas",
+        "sin contenido",
+        "(derogado)",
+        "(derogada)",
+        "(derogados)",
+        "(derogadas)",
+        "(suprimido)",
+        "(suprimida)",
+        "(suprimidos)",
+        "(suprimidas)",
+        "(anulado)",
+        "(anulada)",
+        "(anulados)",
+        "(anuladas)",
+        "(sin contenido)",
+    }:
+        return True
+    header_match = BLOCK_INACTIVE_HEADER_RE.match(normalized)
+    if header_match:
+        prefix = header_match.group("prefix") or ""
+        if not BLOCK_INACTIVE_PREFIX_FORBIDDEN_RE.search(prefix):
+            return True
+    plain_match = BLOCK_INACTIVE_PLAIN_RE.match(normalized)
+    if plain_match:
+        prefix = plain_match.group("prefix") or ""
+        if not BLOCK_INACTIVE_PREFIX_FORBIDDEN_RE.search(prefix):
+            return True
+    return False
 
 
 def _context_heading(text: str) -> str | None:
@@ -427,8 +660,35 @@ def _context_heading(text: str) -> str | None:
     return None
 
 
+def _disposition_ordinal_from_text(expected_kind: int, text: str) -> tuple[int, int] | None:
+    """Extrae ``(num, suffix)`` del arranque del texto si el titulo XML omitio el ordinal."""
+    match = DISPOSITION_RE.match(text.lstrip())
+    if not match:
+        return None
+    kind_name = DISP_KIND_NAME[match.group(1).lower()]
+    kind_id = {"addDisp": 2, "transDisp": 3, "repDisp": 4, "finalDisp": 5}[kind_name]
+    if kind_id != expected_kind:
+        return None
+    raw_tail = text.lstrip()[match.end():match.end() + 80]
+    cut_match = DISP_TAIL_CUT_RE.search(raw_tail)
+    segment = (raw_tail[:cut_match.start()] if cut_match else raw_tail).strip()
+    if not segment:
+        return None
+    parts = segment.split()
+    suffix = 0
+    if parts and normalize_suffix(parts[-1]) is not None:
+        suffix = normalize_suffix(parts[-1]) or 0
+        segment = " ".join(parts[:-1])
+    number = parse_ordinal(segment)
+    if number is None or number == 0:
+        return None
+    if not valid_desig_fields(kind_id, number, suffix):
+        return None
+    return number, suffix
+
+
 def designation_for_block(
-    bloque: ET.Element, pending_disp: str | None
+    bloque: ET.Element, pending_disp: str | None, text: str = ""
 ) -> tuple[int, int, int, int, int, bool] | None:
     tipo = (bloque.get("tipo") or "").lower()
     title = (bloque.get("titulo") or "").strip()
@@ -441,6 +701,14 @@ def designation_for_block(
     designation = designation_from_title(title)
     if designation is not None:
         kind, num, suffix, letter, sub = designation
+        # Si el titulo es "Disposicion transitoria" sin ordinal ni "unica" y el texto
+        # comienza con "Disposicion transitoria primera.", usar ese ordinal.
+        if kind in {2, 3, 4, 5} and num == 0 and suffix == 0 and text:
+            norm_title = strip_accents(title).lower().strip(" .")
+            if re.fullmatch(r"disposicion\s+(?:adicional|transitoria|derogatoria|final)", norm_title):
+                inferred = _disposition_ordinal_from_text(kind, text)
+                if inferred is not None:
+                    num, suffix = inferred
         if not valid_desig_fields(kind, num, suffix, sub=sub, letter=letter):
             return None
         return (
@@ -647,6 +915,8 @@ def _parse_number_list(tail: str, is_plural: bool) -> tuple[list[dict], int]:
     items: list[dict] = []
     pos = 0
     length = len(tail)
+    last_art_num: int | None = None
+    last_had_sub = False
     while pos < length:
         parsed = _parse_single_article_token(tail[pos:])
         if parsed is None:
@@ -654,75 +924,155 @@ def _parse_number_list(tail: str, is_plural: bool) -> tuple[list[dict], int]:
         item, step = parsed
         pos += step
         items.append(item)
+        last_art_num = item["num"]
+        last_had_sub = item["cited_sub"] > 0 or item["cited_letter"] > 0
 
-        # En singular con apartado ("artículo 14.2 y 3"), "y 3" suele ser otro apartado, no art. 3.
-        if not is_plural and (item["cited_sub"] > 0 or item["cited_letter"] > 0):
-            break
-
-        sep_match = LIST_SEPARATOR_RE.match(tail[pos:])
-        if not sep_match:
-            break
-        sep = re.sub(r"\s+", " ", sep_match.group("sep").lower().strip())
-        next_pos = pos + sep_match.end()
-        next_parsed = _parse_single_article_token(tail[next_pos:])
-        if next_parsed is None:
-            break
-        next_item, next_step = next_parsed
-
-        if sep in RANGE_SEPARATORS:
-            after_next = tail[next_pos + next_step:]
-            if NON_RANGE_FOLLOW_RE.match(after_next):
+        # En singular con apartado ("artículo 14.2 y 3"), saltar subapartados restantes y parar.
+        if not is_plural and last_had_sub:
+            while pos < length:
+                sub_sep = LIST_SEPARATOR_RE.match(tail[pos:])
+                if not sub_sep:
+                    break
+                sep_tok = re.sub(r"\s+", " ", sub_sep.group("sep").lower().strip())
+                if sep_tok not in {",", "y", "e", "o"}:
+                    break
+                cand_pos = pos + sub_sep.end()
+                cand_parsed = _parse_single_article_token(tail[cand_pos:])
+                if cand_parsed is None:
+                    break
+                cand_item, cand_step = cand_parsed
+                if (
+                    cand_item["suffix"] == 0
+                    and cand_item["cited_sub"] == 0
+                    and cand_item["cited_letter"] == 0
+                    and cand_item["num"] <= 30
+                    and cand_item["num"] < last_art_num
+                ):
+                    pos = cand_pos + cand_step
+                    continue
                 break
-            can_expand = (
-                item["suffix"] == 0
-                and item["block_sub"] == 0
-                and item["block_letter"] == 0
-                and item["cited_sub"] == 0
-                and item["cited_letter"] == 0
+            break
+
+        continue_list = False
+        while pos < length:
+            sep_match = LIST_SEPARATOR_RE.match(tail[pos:])
+            if not sep_match:
+                break
+            sep = re.sub(r"\s+", " ", sep_match.group("sep").lower().strip())
+            next_pos = pos + sep_match.end()
+            next_parsed = _parse_single_article_token(tail[next_pos:])
+            if next_parsed is None:
+                break
+            next_item, next_step = next_parsed
+
+            # En singular, ", 2," tras el articulo indica apartado 2, no un segundo articulo.
+            if not is_plural and sep == ",":
+                if (
+                    len(items) == 1
+                    and items[0]["cited_sub"] == 0
+                    and next_item["suffix"] == 0
+                    and next_item["cited_sub"] == 0
+                    and next_item["cited_letter"] == 0
+                    and 0 < next_item["num"] <= 30
+                    and re.match(
+                        r"^\s*(?:,|de\b|del\b|y\s+\d|letra\b)",
+                        tail[next_pos + next_step:],
+                        re.IGNORECASE,
+                    )
+                ):
+                    items[0]["cited_sub"] = next_item["num"]
+                    pos = next_pos + next_step
+                    # Consumir tambien un posible "y 3" de apartados en singular ("artículo 34, 2 y 3,").
+                    extra_sep = LIST_SEPARATOR_RE.match(tail[pos:])
+                    if extra_sep and extra_sep.group("sep").lower().strip() in {"y", "e", "o"}:
+                        ep = pos + extra_sep.end()
+                        ep_parsed = _parse_single_article_token(tail[ep:])
+                        if (
+                            ep_parsed is not None
+                            and ep_parsed[0]["suffix"] == 0
+                            and ep_parsed[0]["cited_sub"] == 0
+                            and ep_parsed[0]["cited_letter"] == 0
+                            and ep_parsed[0]["num"] <= 30
+                        ):
+                            pos = ep + ep_parsed[1]
+                return _consume_trailing_comma_sub(items, tail, pos)
+
+            # Tras un articulo con subapartado ("artículos 35.2 y 3 y 43.2 y 3"), un numero
+            # pequeno menor que el articulo precedente es otro apartado, no un articulo nuevo.
+            if (
+                last_had_sub
+                and last_art_num is not None
+                and sep in {",", "y", "e", "o"}
                 and next_item["suffix"] == 0
-                and next_item["block_sub"] == 0
-                and next_item["block_letter"] == 0
                 and next_item["cited_sub"] == 0
                 and next_item["cited_letter"] == 0
-                and item["num"] < next_item["num"]
-            )
-            if not can_expand:
-                # Si "a"/"al" no forma rango creciente (p. ej. "artículo 10 a 2 ..."), parar.
-                if sep in {"a", "al", "hasta", "hasta el"} and item["num"] >= next_item["num"]:
-                    break
-                pos = next_pos
+                and next_item["num"] <= 30
+                and next_item["num"] < last_art_num
+            ):
+                pos = next_pos + next_step
                 continue
-            span = next_item["num"] - item["num"]
-            pos = next_pos + next_step
-            if span <= MAX_RANGE_EXPANSION:
-                for number in range(item["num"] + 1, next_item["num"] + 1):
-                    items.append(
-                        {
-                            "num": number,
-                            "suffix": 0,
-                            "block_sub": 0,
-                            "block_letter": 0,
-                            "cited_sub": 0,
-                            "cited_letter": 0,
-                            "raw_dotted": None,
-                        }
-                    )
-            else:
-                # Rango demasiado grande: emitir solo extremos sin explotar.
-                items.append(next_item)
-            # Comprobar si continua otra enumeracion tras el rango (", y 20").
-            more_sep = LIST_SEPARATOR_RE.match(tail[pos:])
-            if not more_sep:
-                break
-            more_label = re.sub(r"\s+", " ", more_sep.group("sep").lower().strip())
-            if more_label in RANGE_SEPARATORS:
-                break
-            pos += more_sep.end()
-            continue
 
-        pos = next_pos
+            if sep in RANGE_SEPARATORS:
+                after_next = tail[next_pos + next_step:]
+                if NON_RANGE_FOLLOW_RE.match(after_next):
+                    return _consume_trailing_comma_sub(items, tail, pos)
+                can_expand = (
+                    item["suffix"] == 0
+                    and item["block_sub"] == 0
+                    and item["block_letter"] == 0
+                    and item["cited_sub"] == 0
+                    and item["cited_letter"] == 0
+                    and next_item["suffix"] == 0
+                    and next_item["block_sub"] == 0
+                    and next_item["block_letter"] == 0
+                    and next_item["cited_sub"] == 0
+                    and next_item["cited_letter"] == 0
+                    and item["num"] < next_item["num"]
+                )
+                if not can_expand:
+                    if sep in {"a", "al", "hasta", "hasta el"} and item["num"] >= next_item["num"]:
+                        return _consume_trailing_comma_sub(items, tail, pos)
+                    pos = next_pos
+                    continue_list = True
+                    break
+                span = next_item["num"] - item["num"]
+                pos = next_pos + next_step
+                if span <= MAX_RANGE_EXPANSION:
+                    for number in range(item["num"] + 1, next_item["num"] + 1):
+                        items.append(
+                            {
+                                "num": number,
+                                "suffix": 0,
+                                "block_sub": 0,
+                                "block_letter": 0,
+                                "cited_sub": 0,
+                                "cited_letter": 0,
+                                "raw_dotted": None,
+                            }
+                        )
+                else:
+                    items.append(next_item)
+                more_sep = LIST_SEPARATOR_RE.match(tail[pos:])
+                if not more_sep:
+                    return _consume_trailing_comma_sub(items, tail, pos)
+                more_label = re.sub(r"\s+", " ", more_sep.group("sep").lower().strip())
+                if more_label in RANGE_SEPARATORS:
+                    return _consume_trailing_comma_sub(items, tail, pos)
+                pos += more_sep.end()
+                continue_list = True
+                break
 
-    # Apartado/letra tras coma al final de un articulo simple ("artículo 14, apartado 2, letra b)").
+            pos = next_pos
+            continue_list = True
+            break
+        if not continue_list:
+            break
+
+    return _consume_trailing_comma_sub(items, tail, pos)
+
+
+def _consume_trailing_comma_sub(items: list[dict], tail: str, pos: int) -> tuple[list[dict], int]:
+    """Consume ``, apartado N, letra X`` al final de un articulo simple."""
     if len(items) == 1 and items[0]["cited_sub"] == 0 and items[0]["cited_letter"] == 0:
         comma_sub = COMMA_SUB_RE.match(tail[pos:])
         if comma_sub:
@@ -737,7 +1087,6 @@ def _parse_number_list(tail: str, is_plural: bool) -> tuple[list[dict], int]:
             if comma_let:
                 items[0]["cited_letter"] = letter_index(comma_let.group("letter"))
                 pos += comma_let.end()
-
     return items, pos
 
 
@@ -838,10 +1187,248 @@ CANONICAL_APPROVAL_RE = re.compile(
 )
 
 
+def _extract_statute_date(after_text: str) -> tuple[int, int] | None:
+    """Extrae ``(dia, mes)`` de ``, de <dia> de <mes>`` al principio de ``after_text``."""
+    match = STATUTE_DATE_RE.match(after_text)
+    if not match:
+        return None
+    day = int(match.group(1))
+    month = MONTH_MAP.get(match.group(2).lower())
+    if month is None or not 1 <= day <= 31:
+        return None
+    return day, month
+
+
+def _parse_law_date(fecha_disposicion: str, titulo: str) -> tuple[int, int] | None:
+    """Extrae ``(dia, mes)`` de los metadatos o del titulo de una norma del corpus."""
+    compact = compact_date(fecha_disposicion)
+    if len(compact) == 8:
+        month = int(compact[4:6])
+        day = int(compact[6:8])
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return day, month
+    normalized = strip_accents(titulo or "").lower()
+    match = STATUTE_RE.match(normalized)
+    if match:
+        return _extract_statute_date(normalized[match.end():])
+    return None
+
+
+def _title_supports_extended_present(source_title: str, noun: str) -> bool:
+    """Comprueba si el titulo de la norma origen es compatible con ``este reglamento/orden/estatuto``."""
+    if not source_title:
+        return True
+    norm = strip_accents(source_title).lower()
+    noun = noun.lower()
+    if noun == "reglamento":
+        return "reglamento" in norm or "decreto" in norm
+    if noun == "orden":
+        return "orden" in norm
+    if noun == "estatuto":
+        return "estatuto" in norm
+    return False
+
+
+def _lookup_statute_key(
+    kind: str,
+    num: int,
+    year: int,
+    after_text: str,
+    statute_map: dict[tuple[str, int, int], int | None],
+    statute_dates: dict[int, tuple[int, int]] | None,
+    statute_titles: dict[int, str] | None,
+) -> tuple[str, int | None, bool, str]:
+    """Resuelve ``(kind, num, year)`` validando fecha, rango LO/Ley y ambito autonomico."""
+    cited_date = _extract_statute_date(after_text)
+    key = (kind, num, year)
+    state: str
+    target: int | None
+    explicit: bool
+    source_kind = "statute"
+
+    if key in statute_map:
+        target = statute_map[key]
+        if target is None:
+            return "ambiguous", None, False, "statute_homonym"
+        if (
+            cited_date is not None
+            and statute_dates
+            and target in statute_dates
+            and statute_dates[target] != cited_date
+        ):
+            if kind == "ley":
+                lo_target = statute_map.get(("ley organica", num, year))
+                if lo_target is not None and statute_dates.get(lo_target) == cited_date:
+                    target = lo_target
+                    state, explicit = "resolved", True
+                else:
+                    return "external", None, True, "statute"
+            else:
+                return "external", None, True, "statute"
+        else:
+            state, explicit = "resolved", True
+    else:
+        if kind == "ley" and cited_date is not None and statute_dates:
+            lo_target = statute_map.get(("ley organica", num, year))
+            if lo_target is not None and statute_dates.get(lo_target) == cited_date:
+                target = lo_target
+                state, explicit = "resolved", True
+            else:
+                return "external", None, True, "statute"
+        else:
+            return "external", None, True, "statute"
+
+    # Detectar menciones autonomicas dentro del titulo siguiente de la norma citada.
+    if state == "resolved" and target is not None:
+        title_tail = after_text[:95]
+        stop_tail = re.search(r"\b(?:en\s+(?:la|el|las|los)|para\s+(?:la|el|las|los)|ante\s+(?:la|el))\b", title_tail)
+        if stop_tail:
+            title_tail = title_tail[:stop_tail.start()]
+        auto_match = AUTONOMIC_TITLE_SUFFIX_RE.search(title_tail)
+        if auto_match:
+            marker = (auto_match.group("entity") or auto_match.group("gentilicio") or "").strip().lower()
+            target_title = statute_titles.get(target, "") if statute_titles else ""
+            if not target_title or marker not in target_title:
+                return "external", None, True, "statute"
+
+    return state, target, explicit, source_kind
+
+
+def _resolve_statute_match(
+    scoped: str,
+    statute: re.Match[str],
+    statute_map: dict[tuple[str, int, int], int | None],
+    statute_dates: dict[int, tuple[int, int]] | None,
+    statute_titles: dict[int, str] | None,
+) -> tuple[str, int | None, bool, int, str] | None:
+    """Resuelve un ``STATUTE_RE`` considerando reglamentos de leyes, autonomicas y fechas."""
+    before_statute = scoped[max(0, statute.start() - 60):statute.start()]
+    after_statute = scoped[statute.end():]
+
+    if REGLAMENTO_OF_LAW_RE.search(before_statute):
+        appr = APPROVED_BY_DECREE_RE.search(after_statute)
+        if appr:
+            appr_kind_raw = re.sub(r"\s+", " ", appr.group("kind").lower())
+            appr_after = after_statute[appr.end():]
+            if appr_kind_raw == "decreto" or AUTONOMIC_AFTER_STATUTE_RE.match(appr_after):
+                return "external", None, True, statute.end() + appr.end(), "reglamento_of_law"
+            appr_kind = STATUTE_KIND.get(appr_kind_raw)
+            if appr_kind is not None:
+                state, target, explicit, skind = _lookup_statute_key(
+                    appr_kind,
+                    int(appr.group("num")),
+                    int(appr.group("year")),
+                    appr_after,
+                    statute_map,
+                    statute_dates,
+                    statute_titles,
+                )
+                return state, target, explicit, statute.end() + appr.end(), skind
+        return "external", None, True, statute.end(), "reglamento_of_law"
+
+    if AUTONOMIC_PREFIX_RE.search(
+        scoped[max(0, statute.start() - 35):statute.start()]
+    ) or AUTONOMIC_AFTER_STATUTE_RE.match(after_statute):
+        return "external", None, True, statute.end(), "statute"
+
+    kind = STATUTE_KIND.get(re.sub(r"\s+", " ", statute.group(1)))
+    if kind is None:
+        return None
+    state, target, explicit, skind = _lookup_statute_key(
+        kind,
+        int(statute.group(2)),
+        int(statute.group(3)),
+        after_statute,
+        statute_map,
+        statute_dates,
+        statute_titles,
+    )
+    return state, target, explicit, statute.end(), skind
+
+
+def _scope_window(normalized: str) -> int:
+    """Calcula el limite de ``normalized`` antes de rupturas de clausula, reforma o nueva cita."""
+    cut = len(normalized)
+    clause_cut = CLAUSE_BREAK_RE.search(normalized)
+    if clause_cut and clause_cut.start() < cut:
+        cut = clause_cut.start()
+    reform_cut = REFORM_CLAUSE_RE.search(normalized[:cut])
+    if reform_cut and reform_cut.start() < cut:
+        cut = reform_cut.start()
+    for next_precept in NEXT_PRECEPT_RE.finditer(normalized[:cut]):
+        if not IMMEDIATE_PRECEPT_COORD_RE.match(normalized[:next_precept.start()]):
+            cut = next_precept.start()
+            break
+    return cut
+
+
+def _extract_local_acronyms(
+    text: str,
+    source_law: int,
+    corpus_by_boe: dict[str, int],
+    statute_map: dict[tuple[str, int, int], int | None],
+    statute_dates: dict[int, tuple[int, int]] | None,
+    statute_titles: dict[int, str] | None,
+) -> dict[str, tuple[str, int | None, bool]]:
+    """Detecta definiciones locales ``(... (ACRONIMO))`` dentro del mismo bloque."""
+    local: dict[str, tuple[str, int | None, bool]] = {}
+    for match in LOCAL_ACRONYM_DEF_RE.finditer(text):
+        acronym = match.group(1)
+        if acronym in IGNORED_ACRONYMS or acronym in local:
+            continue
+        before = strip_accents(text[max(0, match.start() - 120):match.start()]).lower()
+        after = strip_accents(text[match.end():match.end() + 100]).lower()
+        appr = APPROVED_BY_DECREE_RE.search(after)
+        if appr:
+            appr_kind_raw = re.sub(r"\s+", " ", appr.group("kind").lower())
+            if appr_kind_raw == "decreto":
+                local[acronym] = ("external", None, True)
+                continue
+            appr_kind = STATUTE_KIND.get(appr_kind_raw)
+            if appr_kind is not None:
+                st, tgt, exp, _ = _lookup_statute_key(
+                    appr_kind,
+                    int(appr.group("num")),
+                    int(appr.group("year")),
+                    after[appr.end():],
+                    statute_map,
+                    statute_dates,
+                    statute_titles,
+                )
+                local[acronym] = (st, tgt, exp)
+                continue
+        statutes = list(STATUTE_RE.finditer(before))
+        if statutes:
+            resolved = _resolve_statute_match(
+                before, statutes[-1], statute_map, statute_dates, statute_titles
+            )
+            if resolved is not None:
+                local[acronym] = (resolved[0], resolved[1], resolved[2])
+                continue
+        for pattern, _name, ids in CANONICAL_PATTERNS:
+            if pattern.search(before):
+                present = [corpus_by_boe[boe_id] for boe_id in ids if boe_id in corpus_by_boe]
+                if len(present) == 1:
+                    local[acronym] = ("resolved", present[0], True)
+                elif len(present) > 1:
+                    local[acronym] = ("ambiguous", None, False)
+                else:
+                    local[acronym] = ("external", None, True)
+                break
+    return local
+
+
 def _resolve_mention(
     window: str,
     corpus_by_boe: dict[str, int],
     statute_map: dict[tuple[str, int, int], int | None],
+    *,
+    source_title: str = "",
+    allow_extended_present: bool = True,
+    suppress_present: bool = False,
+    statute_dates: dict[int, tuple[int, int]] | None = None,
+    statute_titles: dict[int, str] | None = None,
+    local_acronyms: dict[str, tuple[str, int | None, bool]] | None = None,
 ) -> tuple[str, int | None, bool]:
     """Resuelve una mencion legal en ``window``.
 
@@ -850,20 +1437,14 @@ def _resolve_mention(
     ``True`` cuando la ventana nombra explicitamente la norma (propia o ajena).
     """
     normalized = strip_accents(window).lower()
-    # Acotar al sintagma de la cita si aparece un verbo principal de nueva clausula.
-    clause_cut = CLAUSE_BREAK_RE.search(normalized)
-    scoped = normalized[:clause_cut.start()] if clause_cut else normalized
+    cut = _scope_window(normalized)
+    scoped = normalized[:cut]
+    raw_scoped = window[:cut] if len(normalized) == len(window) else window
 
     # Recoger los calificadores especificos con su posicion para que gane el mas cercano.
     # Tupla: (start, tiebreak, state, target, explicit_target, end, source_kind, allowed_ids)
     candidates: list[tuple[int, int, str, int | None, bool, int, str, frozenset[int]]] = []
     empty_ids: frozenset[int] = frozenset()
-
-    present_match = PRESENT_LAW_RE.search(scoped)
-    if present_match:
-        candidates.append(
-            (present_match.start(), 0, "internal", None, True, present_match.end(), "present", empty_ids)
-        )
 
     anaphora_match = ANAPHORA_RE.search(scoped)
     if anaphora_match:
@@ -879,39 +1460,33 @@ def _resolve_mention(
 
     statute = STATUTE_RE.search(scoped)
     if statute:
-        before_statute = scoped[max(0, statute.start() - 35):statute.start()]
-        after_statute = scoped[statute.end():]
-        if AUTONOMIC_PREFIX_RE.search(before_statute) or AUTONOMIC_AFTER_STATUTE_RE.match(
-            after_statute
-        ):
-            candidates.append(
-                (statute.start(), 0, "external", None, True, statute.end(), "statute", empty_ids)
-            )
-        else:
-            kind = STATUTE_KIND.get(re.sub(r"\s+", " ", statute.group(1)))
-            if kind is not None:
-                key = (kind, int(statute.group(2)), int(statute.group(3)))
-                if key in statute_map:
-                    target = statute_map[key]
-                    if target is None:
-                        candidates.append(
-                            (statute.start(), 0, "ambiguous", None, False, statute.end(), "statute_homonym", empty_ids)
-                        )
-                    else:
-                        candidates.append(
-                            (statute.start(), 0, "resolved", target, True, statute.end(), "statute", empty_ids)
-                        )
-                else:
-                    candidates.append(
-                        (statute.start(), 0, "external", None, True, statute.end(), "statute", empty_ids)
-                    )
+        resolved = _resolve_statute_match(
+            scoped, statute, statute_map, statute_dates, statute_titles
+        )
+        if resolved is not None:
+            st, tgt, exp, end_pos, skind = resolved
+            candidates.append((statute.start(), 0, st, tgt, exp, end_pos, skind, empty_ids))
 
-    for pattern, ids in CANONICAL_PATTERNS:
+    for dec_match in NON_STATE_DECREE_RE.finditer(scoped):
+        if re.search(r"\breal\s+$", scoped[:dec_match.start()]):
+            continue
+        candidates.append(
+            (dec_match.start(), 0, "external", None, True, dec_match.end(), "non_state_decree", empty_ids)
+        )
+        break
+
+    for pattern, canon_name, ids in CANONICAL_PATTERNS:
         c_match = pattern.search(scoped)
         if c_match:
-            present = [corpus_by_boe[boe_id] for boe_id in ids if boe_id in corpus_by_boe]
-            # Preferir la coincidencia mas temprana y, a igual posicion, el nombre mas largo.
             tiebreak = 2000 - len(pattern.pattern)
+            if canon_name == "ley de enjuiciamiento civil" and re.search(
+                r"\b1881\b", scoped[c_match.end():c_match.end() + 70]
+            ):
+                candidates.append(
+                    (c_match.start(), tiebreak, "external", None, True, c_match.end(), "canonical", empty_ids)
+                )
+                continue
+            present = [corpus_by_boe[boe_id] for boe_id in ids if boe_id in corpus_by_boe]
             if len(present) == 1:
                 candidates.append(
                     (c_match.start(), tiebreak, "resolved", present[0], True, c_match.end(), "canonical", frozenset(present))
@@ -928,8 +1503,25 @@ def _resolve_mention(
     eu_match = EU_MENTION_RE.search(scoped)
     if eu_match:
         candidates.append(
-            (eu_match.start(), 3000, "external", None, True, eu_match.end(), "eu", empty_ids)
+            (eu_match.start(), 2500, "external", None, True, eu_match.end(), "eu", empty_ids)
         )
+
+    if not suppress_present:
+        present_match = PRESENT_LAW_RE.search(scoped)
+        if present_match and not EXTERNAL_LEGAL_BEFORE_PRESENT_RE.search(scoped[:present_match.start()]):
+            candidates.append(
+                (present_match.start(), 2800, "internal", None, True, present_match.end(), "present", empty_ids)
+            )
+        if allow_extended_present:
+            ext_match = PRESENT_EXTENDED_LAW_RE.search(scoped)
+            if (
+                ext_match
+                and _title_supports_extended_present(source_title, ext_match.group("noun"))
+                and not EXTERNAL_LEGAL_BEFORE_PRESENT_RE.search(scoped[:ext_match.start()])
+            ):
+                candidates.append(
+                    (ext_match.start(), 2850, "internal", None, True, ext_match.end(), "present", empty_ids)
+                )
 
     if candidates:
         # Desempatar solo un nombre canonico ambiguo inmediatamente precisado por un STATUTE_RE
@@ -943,6 +1535,15 @@ def _resolve_mention(
                     if CANONICAL_APPROVAL_RE.fullmatch(between):
                         return alt[2], alt[3], alt[4]
         return first[2], first[3], first[4]
+
+    # Acronimo desconocido justo tras la cita ("del RPH", "de la LOPD"): nunca replegar a internal.
+    acr_match = UNKNOWN_ACRONYM_RE.search(raw_scoped)
+    if acr_match:
+        acronym = acr_match.group(1)
+        if acronym not in IGNORED_ACRONYMS:
+            if local_acronyms and acronym in local_acronyms:
+                return local_acronyms[acronym]
+            return "ambiguous", None, False
 
     if LEGAL_MENTION_RE.search(scoped):
         return "external", None, False
@@ -984,6 +1585,8 @@ def _detect_modifying_block(
     source_law: int,
     corpus_by_boe: dict[str, int],
     statute_map: dict[tuple[str, int, int], int | None],
+    statute_dates: dict[int, tuple[int, int]] | None = None,
+    statute_titles: dict[int, str] | None = None,
 ) -> tuple[bool, str, int | None]:
     """Detecta si un precepto es modificativo/derogatorio de otra norma y su destino."""
     lead = text[:400]
@@ -997,22 +1600,18 @@ def _detect_modifying_block(
     norm_header = strip_accents(header).lower()
     statute = STATUTE_RE.search(norm_header)
     if statute:
-        after = norm_header[statute.end():]
-        before = norm_header[max(0, statute.start() - 35):statute.start()]
-        if AUTONOMIC_PREFIX_RE.search(before) or AUTONOMIC_AFTER_STATUTE_RE.match(after):
-            return True, "external", None
-        kind = STATUTE_KIND.get(re.sub(r"\s+", " ", statute.group(1)))
-        if kind is not None:
-            key = (kind, int(statute.group(2)), int(statute.group(3)))
-            if key in statute_map:
-                target = statute_map[key]
-                if target is None:
-                    return True, "modifying_context", None
-                if target != source_law:
-                    return True, "resolved", target
-            else:
+        resolved = _resolve_statute_match(
+            norm_header, statute, statute_map, statute_dates, statute_titles
+        )
+        if resolved is not None:
+            st, tgt, _, _, _ = resolved
+            if st == "external":
                 return True, "external", None
-    for pattern, ids in CANONICAL_PATTERNS:
+            if st == "ambiguous":
+                return True, "modifying_context", None
+            if st == "resolved" and tgt is not None and tgt != source_law:
+                return True, "resolved", tgt
+    for pattern, _name, ids in CANONICAL_PATTERNS:
         if pattern.search(norm_header):
             present = [corpus_by_boe[boe_id] for boe_id in ids if boe_id in corpus_by_boe]
             if len(present) == 1 and present[0] != source_law:
@@ -1029,6 +1628,11 @@ def _resolve_preceding_statute(
     source_law: int,
     corpus_by_boe: dict[str, int],
     statute_map: dict[tuple[str, int, int], int | None],
+    *,
+    allow_present: bool = False,
+    source_title: str = "",
+    statute_dates: dict[int, tuple[int, int]] | None = None,
+    statute_titles: dict[int, str] | None = None,
 ) -> tuple[str, int | None] | None:
     """Busca la norma nombrada en la parte anterior de la misma oracion."""
     sent_start, _ = _sentence_bounds(text, match_start)
@@ -1036,38 +1640,55 @@ def _resolve_preceding_statute(
     if not before.strip():
         return None
     norm_before = strip_accents(before).lower()
-    # Tomar la ultima mencion normativa antes de la cita.
-    matches: list[tuple[int, str, int | None]] = []
+    # Ignorar parentesis historicos como "(añadido por el Real Decreto-ley 11/2014...)".
+    norm_before = PAREN_HISTORICAL_RE.sub(lambda m: " " * len(m.group(0)), norm_before)
+    # Tomar la ultima mencion normativa antes de la cita (y la mas larga a igual inicio).
+    matches: list[tuple[int, int, str, int | None]] = []
     for statute in STATUTE_RE.finditer(norm_before):
-        after = norm_before[statute.end():]
-        pre = norm_before[max(0, statute.start() - 35):statute.start()]
-        if AUTONOMIC_PREFIX_RE.search(pre) or AUTONOMIC_AFTER_STATUTE_RE.match(after):
-            matches.append((statute.start(), "external", None))
+        resolved = _resolve_statute_match(
+            norm_before, statute, statute_map, statute_dates, statute_titles
+        )
+        if resolved is None:
             continue
-        kind = STATUTE_KIND.get(re.sub(r"\s+", " ", statute.group(1)))
-        if kind is not None:
-            key = (kind, int(statute.group(2)), int(statute.group(3)))
-            if key in statute_map:
-                target = statute_map[key]
-                if target is not None and target != source_law:
-                    matches.append((statute.start(), "resolved", target))
-                else:
-                    matches.append((statute.start(), "ambiguous", None))
-            else:
-                matches.append((statute.start(), "external", None))
-    for pattern, ids in CANONICAL_PATTERNS:
+        st, tgt, _, end_pos, _ = resolved
+        span = end_pos - statute.start()
+        if st == "resolved" and tgt is not None and tgt != source_law:
+            matches.append((statute.start(), span, "resolved", tgt))
+        elif st == "external":
+            matches.append((statute.start(), span, "external", None))
+        else:
+            matches.append((statute.start(), span, "ambiguous", None))
+    for dec_match in NON_STATE_DECREE_RE.finditer(norm_before):
+        if re.search(r"\breal\s+$", norm_before[:dec_match.start()]):
+            continue
+        matches.append((dec_match.start(), dec_match.end() - dec_match.start(), "external", None))
+    for pattern, canon_name, ids in CANONICAL_PATTERNS:
         for c_match in pattern.finditer(norm_before):
+            span = c_match.end() - c_match.start()
+            if canon_name == "ley de enjuiciamiento civil" and re.search(
+                r"\b1881\b", norm_before[c_match.end():c_match.end() + 70]
+            ):
+                matches.append((c_match.start(), span, "external", None))
+                continue
             present = [corpus_by_boe[boe_id] for boe_id in ids if boe_id in corpus_by_boe]
             if len(present) == 1 and present[0] != source_law:
-                matches.append((c_match.start(), "resolved", present[0]))
+                matches.append((c_match.start(), span, "resolved", present[0]))
             elif len(present) > 1:
-                matches.append((c_match.start(), "ambiguous", None))
+                matches.append((c_match.start(), span, "ambiguous", None))
             else:
-                matches.append((c_match.start(), "external", None))
+                matches.append((c_match.start(), span, "external", None))
+    for eu_match in EU_MENTION_RE.finditer(norm_before):
+        matches.append((eu_match.start(), eu_match.end() - eu_match.start(), "external", None))
+    if allow_present:
+        for pm in PRESENT_LAW_RE.finditer(norm_before):
+            matches.append((pm.start(), pm.end() - pm.start(), "internal", source_law))
+        for em in PRESENT_EXTENDED_LAW_RE.finditer(norm_before):
+            if _title_supports_extended_present(source_title, em.group("noun")):
+                matches.append((em.start(), em.end() - em.start(), "internal", source_law))
     if not matches:
         return None
-    matches.sort(key=lambda item: item[0])
-    _, state, target = matches[-1]
+    matches.sort(key=lambda item: (item[0], item[1]))
+    _, _, state, target = matches[-1]
     return state, target
 
 
@@ -1080,6 +1701,8 @@ def _resolve_modifying_context(
     mod_target: int | None,
     corpus_by_boe: dict[str, int],
     statute_map: dict[tuple[str, int, int], int | None],
+    statute_dates: dict[int, tuple[int, int]] | None = None,
+    statute_titles: dict[int, str] | None = None,
 ) -> tuple[str, int | None] | None:
     """Reasigna o marca ambiguo un precepto en contexto modificativo/derogatorio."""
     sent_start, sent_end = _sentence_bounds(text, match_start)
@@ -1090,7 +1713,13 @@ def _resolve_modifying_context(
         return None
 
     preceding = _resolve_preceding_statute(
-        text, match_start, source_law, corpus_by_boe, statute_map
+        text,
+        match_start,
+        source_law,
+        corpus_by_boe,
+        statute_map,
+        statute_dates=statute_dates,
+        statute_titles=statute_titles,
     )
     if preceding is not None:
         p_state, p_target = preceding
@@ -1112,12 +1741,19 @@ def extract_citations(
     *,
     prev_article_desig: int | None = None,
     next_article_desig: int | None = None,
+    source_title: str = "",
+    statute_dates: dict[int, tuple[int, int]] | None = None,
+    statute_titles: dict[int, str] | None = None,
+    own_desigs: set[int] | None = None,
 ) -> list[dict]:
     """Extrae citas de articulo y disposicion de un texto normativo vigente."""
     citations: list[dict] = []
     quoted_ranges = _quoted_ranges(text)
     is_mod_block, mod_state, mod_target = _detect_modifying_block(
-        text, source_law, corpus_by_boe, statute_map
+        text, source_law, corpus_by_boe, statute_map, statute_dates, statute_titles
+    )
+    local_acronyms = _extract_local_acronyms(
+        text, source_law, corpus_by_boe, statute_map, statute_dates, statute_titles
     )
     prior_non_internal: dict[tuple[str, int, int], tuple[str, int | None]] = {}
 
@@ -1129,6 +1765,7 @@ def extract_citations(
         pre_snippet = strip_accents(text[max(0, match.start() - 35):match.start()])
         pre_anaphora = bool(PRE_ANAPHORA_RE.search(pre_snippet))
         pre_possessive = bool(PRE_POSSESSIVE_RE.search(pre_snippet))
+        in_quotes = _is_quoted(quoted_ranges, match.start())
 
         # 1. Referencias relativas internas ("artículo anterior", "artículo siguiente").
         rel_match = RELATIVE_ARTICLE_RE.match(tail) if not is_plural else None
@@ -1136,10 +1773,20 @@ def extract_citations(
             direction = rel_match.group(1).lower()
             consumed = rel_match.end()
             window = _sentence_window(text, match.end() + consumed)
-            state, target, explicit_target = _resolve_mention(window, corpus_by_boe, statute_map)
-            if _is_quoted(quoted_ranges, match.start()):
+            state, target, explicit_target = _resolve_mention(
+                window,
+                corpus_by_boe,
+                statute_map,
+                source_title=source_title,
+                allow_extended_present=not is_mod_block and not in_quotes,
+                suppress_present=is_mod_block or in_quotes,
+                statute_dates=statute_dates,
+                statute_titles=statute_titles,
+                local_acronyms=local_acronyms,
+            )
+            if in_quotes:
                 state, target, explicit_target = "quoted", None, False
-            elif state == "internal" and not explicit_target:
+            elif state == "internal" and (not explicit_target or is_mod_block):
                 mod_override = _resolve_modifying_context(
                     text,
                     match.start(),
@@ -1149,9 +1796,12 @@ def extract_citations(
                     mod_target,
                     corpus_by_boe,
                     statute_map,
+                    statute_dates,
+                    statute_titles,
                 )
                 if mod_override is not None:
                     state, target = mod_override
+                    explicit_target = state == "resolved"
             if state == "internal":
                 rel_desig = prev_article_desig if direction == "anterior" else next_article_desig
                 if rel_desig is not None:
@@ -1243,13 +1893,31 @@ def extract_citations(
             continue
 
         window = _sentence_window(text, match.end() + consumed)
-        state, target, explicit_target = _resolve_mention(window, corpus_by_boe, statute_map)
-        if _is_quoted(quoted_ranges, match.start()):
+        state, target, explicit_target = _resolve_mention(
+            window,
+            corpus_by_boe,
+            statute_map,
+            source_title=source_title,
+            allow_extended_present=not is_mod_block and not in_quotes,
+            suppress_present=is_mod_block or in_quotes,
+            statute_dates=statute_dates,
+            statute_titles=statute_titles,
+            local_acronyms=local_acronyms,
+        )
+        if in_quotes:
             state, target, explicit_target = "quoted", None, False
-        elif state == "internal" and not explicit_target:
-            if pre_possessive:
+        elif state == "internal" and (not explicit_target or is_mod_block):
+            if pre_possessive and not is_mod_block:
                 preceding = _resolve_preceding_statute(
-                    text, match.start(), source_law, corpus_by_boe, statute_map
+                    text,
+                    match.start(),
+                    source_law,
+                    corpus_by_boe,
+                    statute_map,
+                    allow_present=True,
+                    source_title=source_title,
+                    statute_dates=statute_dates,
+                    statute_titles=statute_titles,
                 )
                 if preceding is not None:
                     state, target = preceding
@@ -1266,14 +1934,35 @@ def extract_citations(
                     mod_target,
                     corpus_by_boe,
                     statute_map,
+                    statute_dates,
+                    statute_titles,
                 )
                 if mod_override is not None:
                     state, target = mod_override
                     explicit_target = state == "resolved"
                 else:
                     target = source_law
+                    if is_mod_block:
+                        explicit_target = False
         elif state == "internal":
-            target = source_law
+            # En oracion modificativa, evitar atribuir a source_law por deictico ("esta ley").
+            mod_override = _resolve_modifying_context(
+                text,
+                match.start(),
+                source_law,
+                False,
+                mod_state,
+                mod_target,
+                corpus_by_boe,
+                statute_map,
+                statute_dates,
+                statute_titles,
+            )
+            if mod_override is not None:
+                state, target = mod_override
+                explicit_target = state == "resolved"
+            else:
+                target = source_law
 
         for item in items:
             number = item["num"]
@@ -1349,6 +2038,7 @@ def extract_citations(
         if own_desig is not None and match.start() <= 3 and desig == own_desig:
             continue
 
+        in_quotes = _is_quoted(quoted_ranges, match.start())
         cited_sub = prefix_sub
         cited_letter = prefix_letter
         rest = raw_tail[consumed:]
@@ -1367,38 +2057,103 @@ def extract_citations(
                     cited_letter = letter_index(c_let.group("letter"))
                     consumed += c_let.end()
 
+        # Saltar subapartados con punto tras disposicion ("disposición adicional décima. dos de la Ley...").
+        dot_sub_match = DISP_DOT_SUB_RE.match(text[match.end() + consumed:match.end() + consumed + 40])
+        if dot_sub_match:
+            if cited_sub == 0 and dot_sub_match.group("sub"):
+                val = int(dot_sub_match.group("sub"))
+                if 0 < val <= MAX_SUB:
+                    cited_sub = val
+            if cited_letter == 0 and dot_sub_match.group("letter"):
+                cited_letter = letter_index(dot_sub_match.group("letter"))
+            consumed += dot_sub_match.end()
+
         window = _sentence_window(text, match.end() + consumed)
-        state, target, explicit_target = _resolve_mention(window, corpus_by_boe, statute_map)
-        if _is_quoted(quoted_ranges, match.start()):
-            state, target, explicit_target = "quoted", None, False
-        elif state == "internal" and not explicit_target:
-            if pre_possessive:
-                preceding = _resolve_preceding_statute(
-                    text, match.start(), source_law, corpus_by_boe, statute_map
-                )
-                if preceding is not None:
-                    state, target = preceding
-                    explicit_target = state == "resolved"
+        # Disposicion no cualificada seguida de coma sin "de/del" que existe en el propio documento:
+        # no dejar que una norma de la clausula principal posterior la capture.
+        if (
+            not in_quotes
+            and not is_mod_block
+            and not pre_possessive
+            and own_desigs is not None
+            and desig in own_desigs
+            and re.match(
+                r"^\s*,\s*(?!(?:de\b|del\b|apartado\b|apdo\.?\b|letra\b|n[uú]mero\b|p[aá]rrafo\b|regla\b|punto\b))",
+                window,
+                re.IGNORECASE,
+            )
+        ):
+            state, target, explicit_target = "internal", source_law, False
+        else:
+            state, target, explicit_target = _resolve_mention(
+                window,
+                corpus_by_boe,
+                statute_map,
+                source_title=source_title,
+                allow_extended_present=not is_mod_block and not in_quotes,
+                suppress_present=is_mod_block or in_quotes,
+                statute_dates=statute_dates,
+                statute_titles=statute_titles,
+                local_acronyms=local_acronyms,
+            )
+            if in_quotes:
+                state, target, explicit_target = "quoted", None, False
+            elif state == "internal" and (not explicit_target or is_mod_block):
+                if pre_possessive and not is_mod_block:
+                    preceding = _resolve_preceding_statute(
+                        text,
+                        match.start(),
+                        source_law,
+                        corpus_by_boe,
+                        statute_map,
+                        allow_present=True,
+                        source_title=source_title,
+                        statute_dates=statute_dates,
+                        statute_titles=statute_titles,
+                    )
+                    if preceding is not None:
+                        state, target = preceding
+                        explicit_target = state == "resolved"
+                    else:
+                        state, target, explicit_target = "ambiguous", None, False
                 else:
-                    state, target, explicit_target = "ambiguous", None, False
-            else:
+                    mod_override = _resolve_modifying_context(
+                        text,
+                        match.start(),
+                        source_law,
+                        is_mod_block,
+                        mod_state,
+                        mod_target,
+                        corpus_by_boe,
+                        statute_map,
+                        statute_dates,
+                        statute_titles,
+                    )
+                    if mod_override is not None:
+                        state, target = mod_override
+                        explicit_target = state == "resolved"
+                    else:
+                        target = source_law
+                        if is_mod_block:
+                            explicit_target = False
+            elif state == "internal":
                 mod_override = _resolve_modifying_context(
                     text,
                     match.start(),
                     source_law,
-                    is_mod_block,
+                    False,
                     mod_state,
                     mod_target,
                     corpus_by_boe,
                     statute_map,
+                    statute_dates,
+                    statute_titles,
                 )
                 if mod_override is not None:
                     state, target = mod_override
                     explicit_target = state == "resolved"
                 else:
                     target = source_law
-        elif state == "internal":
-            target = source_law
 
         key = (kind_name, number, suffix)
         if state == "internal" and not explicit_target and key in prior_non_internal and pre_anaphora:
@@ -1475,8 +2230,10 @@ def parse_law(
 ) -> dict:
     root = ET.fromstring(xml_bytes)
     metadata = root.find("data/metadatos")
+    fecha_disposicion = ""
     if metadata is not None:
         titulo = (metadata.findtext("titulo") or titulo).strip()
+        fecha_disposicion = compact_date(metadata.findtext("fecha_disposicion") or "")
 
     if metadata is not None and (metadata.findtext("estatus_anulacion") or "").strip().upper() == "S":
         status = "annulled"
@@ -1506,17 +2263,17 @@ def parse_law(
             pending_disp = heading_kind
             continue
 
-        designation = designation_for_block(bloque, pending_disp)
-        if designation is None:
-            skipped.append({"tipo": tipo, "titulo": bloque.get("titulo") or ""})
-            continue
-
         chosen = select_version(bloque, fecha_corte)
         if chosen is None:
             skipped.append({"tipo": tipo, "titulo": bloque.get("titulo") or ""})
             continue
 
         text = version_text(chosen)
+        designation = designation_for_block(bloque, pending_disp, text)
+        if designation is None:
+            skipped.append({"tipo": tipo, "titulo": bloque.get("titulo") or ""})
+            continue
+
         inactive = block_inactive(bloque, chosen, text, fecha_corte)
         desig, kind, suffix, letter, sub, from_context = designation
 
@@ -1588,6 +2345,7 @@ def parse_law(
         "duplicates": duplicates,
         "heading_duplicates": heading_duplicates,
         "skipped_blocks": skipped,
+        "_fecha_disposicion": fecha_disposicion,
         "_layer_a_raw": _extract_layer_a_raw(root),
     }
 
@@ -1654,6 +2412,16 @@ def _align_citation_to_target_blocks(
     if citation["desig"] in target_blocks:
         return
 
+    # Si se cita "artículo 1" y la norma destino solo tiene "Artículo único" (num=0), alinear.
+    if num == 1 and suffix == 0:
+        unico_desig = encode_desig("article", 0)
+        if unico_desig in target_blocks and encode_desig("article", 1) not in target_blocks:
+            citation["num"] = 0
+            citation["sub"] = 0
+            citation["letter"] = 0
+            citation["desig"] = unico_desig
+            return
+
     candidates: list[tuple[int, int]] = []
     if cited_sub > 0 and cited_letter > 0:
         candidates.append((cited_sub, cited_letter))
@@ -1690,6 +2458,7 @@ def _classify_layer_b(
     blocks_by_law: dict[int, dict],
     article_ranges: dict[int, tuple[int, int]],
     variant_articles: dict[int, set[tuple[int, int]]],
+    ranged_article_spans: dict[int, list[tuple[int, int]]] | None = None,
 ) -> str:
     """Clasifica una cita de Capa B en exactamente una categoria contable.
 
@@ -1725,6 +2494,10 @@ def _classify_layer_b(
             key = (citation["num"], citation["suffix"])
             if key in variant_articles.get(target_law, set()):
                 return "unresolved_ambiguous"
+            if citation["suffix"] == 0 and ranged_article_spans:
+                for span_start, span_end in ranged_article_spans.get(target_law, ()):
+                    if span_start <= citation["num"] <= span_end:
+                        return "unresolved_ambiguous"
             bounds = article_ranges.get(target_law)
             if bounds is not None and not bounds[0] <= citation["num"] <= bounds[1]:
                 num = citation["num"]
@@ -1735,7 +2508,10 @@ def _classify_layer_b(
                 if citation.get("explicit_target"):
                     return "dangling"
                 return "unresolved_ambiguous"
-        return "dangling"
+            return "dangling"
+        if citation.get("explicit_target"):
+            return "dangling"
+        return "unresolved_ambiguous"
     if any(position["active"] for position in positions):
         return "valid"
     return "inactive_block"
@@ -1784,14 +2560,21 @@ def build_corpus(out_dir: str, pilot_path: str | None = None) -> dict:
 
     # Detectar colisiones homonimas (misma tupla kind/num/year -> None = ambiguo).
     statute_map: dict[tuple[str, int, int], int | None] = {}
+    statute_dates: dict[int, tuple[int, int]] = {}
+    statute_titles: dict[int, str] = {}
     for law in laws:
+        law_id = law["law_id"]
+        statute_titles[law_id] = strip_accents(law.get("titulo") or "").lower()
+        law_date = _parse_law_date(law.pop("_fecha_disposicion", ""), law.get("titulo") or "")
+        if law_date is not None:
+            statute_dates[law_id] = law_date
         key = _statute_key(law["titulo"])
         if key is None:
             continue
         if key in statute_map:
             statute_map[key] = None
         else:
-            statute_map[key] = law["law_id"]
+            statute_map[key] = law_id
 
     blocks_by_law: dict[int, dict[int, list[dict]]] = {}
     for law in laws:
@@ -1804,6 +2587,7 @@ def build_corpus(out_dir: str, pilot_path: str | None = None) -> dict:
 
     article_ranges: dict[int, tuple[int, int]] = {}
     variant_articles: dict[int, set[tuple[int, int]]] = {}
+    ranged_article_spans: dict[int, list[tuple[int, int]]] = {}
     for law in laws:
         numbers = [
             block["desig_fields"]["num"]
@@ -1819,6 +2603,16 @@ def build_corpus(out_dir: str, pilot_path: str | None = None) -> dict:
             and (block["desig_fields"]["letter"] > 0 or block["desig_fields"]["sub"] > 0)
         }
         variant_articles[law["law_id"]] = variants
+        spans: list[tuple[int, int]] = []
+        for skipped_block in law.get("skipped_blocks", []):
+            range_match = BLOCK_ARTICLE_RANGE_RE.match((skipped_block.get("titulo") or "").strip())
+            if range_match:
+                span_start = int(range_match.group(1))
+                span_end = int(range_match.group(2))
+                if 0 < span_start < span_end <= 65535:
+                    spans.append((span_start, span_end))
+        if spans:
+            ranged_article_spans[law["law_id"]] = spans
 
     layer_a_entries: list[dict] = []
     for law in laws:
@@ -1851,8 +2645,11 @@ def build_corpus(out_dir: str, pilot_path: str | None = None) -> dict:
     layer_b_entries: list[dict] = []
     for law in laws:
         neighbors = _article_neighbors(law["blocks"])
+        own_desigs = set(blocks_by_law[law["law_id"]].keys())
         for index, block in enumerate(law["blocks"]):
             if block["tipo"] != "precepto":
+                continue
+            if law["status"] == "active" and not block["active"]:
                 continue
             prev_desig, next_desig = neighbors.get(index, (None, None))
             for citation in extract_citations(
@@ -1863,10 +2660,19 @@ def build_corpus(out_dir: str, pilot_path: str | None = None) -> dict:
                 block["desig"],
                 prev_article_desig=prev_desig,
                 next_article_desig=next_desig,
+                source_title=law.get("titulo") or "",
+                statute_dates=statute_dates,
+                statute_titles=statute_titles,
+                own_desigs=own_desigs,
             ):
                 _align_citation_to_target_blocks(citation, blocks_by_law, article_ranges)
                 citation["category"] = _classify_layer_b(
-                    citation, laws_by_id, blocks_by_law, article_ranges, variant_articles
+                    citation,
+                    laws_by_id,
+                    blocks_by_law,
+                    article_ranges,
+                    variant_articles,
+                    ranged_article_spans,
                 )
                 citation.pop("raw_dotted", None)
                 citation.pop("_prior_non_internal", None)

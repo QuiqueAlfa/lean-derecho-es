@@ -384,6 +384,62 @@ class VersionSelectionTest(unittest.TestCase):
         self.assertEqual(len(law["_layer_a_raw"]), 1)
         self.assertEqual(law["_layer_a_raw"][0]["target_boe_id"], "BOE-A-1978-31229")
 
+    def test_inline_spans_and_parenthetical_repeal_blocks(self):
+        blocks = (
+            """
+            <bloque id="a1" tipo="precepto" titulo="Artículo 1">
+              <version id_norma="X" fecha_publicacion="20220101" fecha_vigencia="20220102">
+                <p class="articulo">Artículo 1.</p>
+                <p class="parrafo">Conforme a los artículos 1 y 2 del Real De<span class="no_partir">creto-ley</span> 18/2021 y al artículo 2 (derogado) de esta ley.</p>
+              </version>
+            </bloque>
+            <bloque id="a2" tipo="precepto" titulo="Artículo 2">
+              <version id_norma="X" fecha_publicacion="20220101" fecha_vigencia="20220102">
+                <p class="articulo">Artículo 2.º</p>
+                <p class="parrafo"><strong>(Derogado)</strong></p>
+                <blockquote><p class="nota_pie">Se deroga por el artículo 99 de esta ley.</p></blockquote>
+              </version>
+            </bloque>
+            <bloque id="a2b" tipo="precepto" titulo="Artículo segundo">
+              <version id_norma="X" fecha_publicacion="20220101" fecha_vigencia="20220102">
+                <p class="articulo">Artículo segundo.</p>
+                <p class="parrafo">Vigente.</p>
+              </version>
+            </bloque>
+            <bloque id="a3" tipo="precepto" titulo="Artículo 3" fecha_caducidad="20250101">
+              <version id_norma="X" fecha_publicacion="20220101" fecha_vigencia="20220102">
+                <p class="articulo">Artículo 3.</p>
+                <p class="parrafo">Remite al artículo 88 de esta ley.</p>
+              </version>
+            </bloque>
+            <bloque id="df3" tipo="precepto" titulo="Disposición final tercera">
+              <version id_norma="X" fecha_publicacion="20220101" fecha_vigencia="20220102">
+                <p class="articulo">Disposición final tercera. (Derogada)</p>
+              </version>
+            </bloque>"""
+        )
+        rdl_blocks = _article_block("1", "Uno.") + _article_block("2", "Dos.")
+        ley_blocks = _article_block("1", "Uno.")
+        corpus = _build_temp_corpus(
+            [
+                ("BOE-A-2021-15768", "Real Decreto-ley 18/2021, de 28 de septiembre", rdl_blocks, ""),
+                ("BOE-A-2021-21006", "Ley 18/2021, de 20 de diciembre", ley_blocks, ""),
+                ("BOE-A-2022-2849", "Ley 1/2022, de prueba", blocks, ""),
+            ]
+        )
+        src = next(law for law in corpus["laws"] if law["boe_id"] == "BOE-A-2022-2849")
+        by_id = {b["id"]: b for b in src["blocks"]}
+        self.assertTrue(by_id["a1"]["active"])
+        self.assertFalse(by_id["a2"]["active"])
+        self.assertTrue(by_id["a2b"]["active"])
+        self.assertFalse(by_id["a3"]["active"])
+        self.assertFalse(by_id["df3"]["active"])
+        self.assertEqual(src["duplicates"], [])
+        self.assertNotIn("a3", {e["block_id"] for e in corpus["layer_b"]["entries"]})
+        rdl_id = next(law["law_id"] for law in corpus["laws"] if law["boe_id"] == "BOE-A-2021-15768")
+        a1_entries = [e for e in corpus["layer_b"]["entries"] if e["block_id"] == "a1"]
+        self.assertIn((rdl_id, 2, "valid"), {(e["target_law"], e["num"], e["category"]) for e in a1_entries})
+
 
 class DuplicateLawIdTest(unittest.TestCase):
     def test_duplicates_carry_definitive_law_id(self):
@@ -624,6 +680,108 @@ class AntiFalsePositiveGoldenTest(unittest.TestCase):
         entries = {(e["block_titulo"], e["num"]): (e["target_law"], e["category"]) for e in corpus["layer_b"]["entries"]}
         self.assertEqual(entries[("Artículo 205", 206)], (1, "valid"))
         self.assertEqual(entries[("Disposición final segunda", 10)], (0, "valid"))
+
+    def test_precision_audit_patterns_and_boundary_designations(self):
+        rd_2329 = _article_block("42", "Reserva.")
+        ley_87 = _article_block("1", "Objeto.")
+        ley_38 = _article_block("1", "Subvenciones.")
+        rd_1311 = _article_block("25", "Registro.")
+        ley_28 = _article_block("1", "Fondo.")
+        ley_3 = _article_block("1", "Rectificacion.")
+        lo_3 = _article_block("58", "Igualdad.")
+        ley_2 = _article_block("1", "Estatal.")
+        rd_1080 = (
+            """
+            <bloque id="aunico" tipo="precepto" titulo="Artículo único">
+              <version id_norma="U" fecha_publicacion="19910705" fecha_vigencia="19910706">
+                <p>Artículo único. Listado.</p>
+              </version>
+            </bloque>"""
+        )
+        ley_20 = (
+            """
+            <bloque id="da10" tipo="precepto" titulo="Disposición adicional décima">
+              <version id_norma="L20" fecha_publicacion="19910607" fecha_vigencia="19910608">
+                <p>Disposición adicional décima. Canarias.</p>
+              </version>
+            </bloque>"""
+        )
+        src_blocks = (
+            _article_block(
+                "1",
+                "Según el artículo 42 del Reglamento para la aplicación de la Ley 87/1978, aprobado por el Real Decreto 2329/1979; "
+                "el artículo 78 del Reglamento de la Ley 38/2003; "
+                "el artículo 67.1 del Reglamento (CE) n.º 1107/2009 y con el artículo 25 del Real Decreto 1311/2012; "
+                "el artículo 25 de la Ley 28/2003, de 27 de noviembre; "
+                "el artículo 58 de la Ley 3/2007, de 22 de marzo; "
+                "el artículo 29 de la Ley 2/2006 de Suelo y Urbanismo del País Vasco; "
+                "el artículo 24 del RPH; "
+                "el artículo 1 del Real Decreto 1080/1991; "
+                "la disposición adicional décima. dos de la Ley 20/1991, de 7 de junio, del Régimen Económico Fiscal de Canarias; "
+                "el artículo 2 de este reglamento; "
+                "el artículo 158 de este reglamento; "
+                "la disposición final segunda del Decreto 188/2010; "
+                "el artículo 34, 2, de la Ley 87/1978; "
+                "los artículos 35.2 y 3 de la Ley 87/1978, modificados por esta ley.",
+            )
+            + _article_block("2", "Dos.")
+            + """
+            <bloque id="art158-159" tipo="precepto" titulo="Art 158-159">
+              <version id_norma="S" fecha_publicacion="20200101" fecha_vigencia="20200102">
+                <p>Arts. 158 y 159 (Derogados)</p>
+              </version>
+            </bloque>
+            <bloque id="dt" tipo="precepto" titulo="Disposición transitoria">
+              <version id_norma="S" fecha_publicacion="20200101" fecha_vigencia="20200102">
+                <p>Disposición transitoria primera. Vigencia anterior.</p>
+              </version>
+            </bloque>
+            <bloque id="mod1" tipo="precepto" titulo="Artículo 3">
+              <version id_norma="S" fecha_publicacion="20200101" fecha_vigencia="20200102">
+                <p>Artículo 3. Se modifica el artículo 109.1.a), que pasa a tener la siguiente redacción: «Actividades de la presente Ley».</p>
+              </version>
+            </bloque>"""
+        )
+        corpus = _build_temp_corpus(
+            [
+                ("BOE-A-1979-870", "Ley 87/1978, de 28 de diciembre", ley_87, ""),
+                ("BOE-A-1979-22768", "Real Decreto 2329/1979, de 14 de septiembre", rd_2329, ""),
+                ("BOE-A-1991-14391", "Ley 20/1991, de 7 de junio, del Régimen Económico Fiscal de Canarias", ley_20, ""),
+                ("BOE-A-1991-18119", "Real Decreto 1080/1991, de 5 de julio", rd_1080, ""),
+                ("BOE-A-2003-18089", "Ley 28/2003, de 29 de septiembre", ley_28, ""),
+                ("BOE-A-2003-20977", "Ley 38/2003, de 17 de noviembre", ley_38, ""),
+                ("BOE-A-2006-5283", "Ley 2/2006, de 29 de marzo", ley_2, ""),
+                ("BOE-A-2007-5585", "Ley 3/2007, de 15 de marzo", ley_3, ""),
+                ("BOE-A-2007-6115", "Ley Orgánica 3/2007, de 22 de marzo", lo_3, ""),
+                ("BOE-A-2012-11605", "Real Decreto 1311/2012, de 14 de septiembre", rd_1311, ""),
+                ("BOE-A-2025-99999", "Real Decreto 99/2025, por el que se aprueba el Reglamento de prueba", src_blocks, ""),
+            ]
+        )
+        by_boe = {law["boe_id"]: law["law_id"] for law in corpus["laws"]}
+        entries = [e for e in corpus["layer_b"]["entries"] if e["source_law"] == by_boe["BOE-A-2025-99999"]]
+
+        def one(substr: str) -> dict:
+            hits = [e for e in entries if substr in e["text"]]
+            self.assertEqual(len(hits), 1, f"{substr!r} -> {hits}")
+            return hits[0]
+
+        self.assertEqual((one("42 del Reglamento")["category"], one("42 del Reglamento")["target_law"]), ("valid", by_boe["BOE-A-1979-22768"]))
+        self.assertEqual(one("78 del Reglamento")["category"], "unresolved_external")
+        self.assertEqual(one("67.1 del Reglamento")["category"], "unresolved_external")
+        self.assertEqual((one("25 del Real Decreto")["category"], one("25 del Real Decreto")["target_law"]), ("valid", by_boe["BOE-A-2012-11605"]))
+        self.assertEqual(one("25 de la Ley 28/2003")["category"], "unresolved_external")
+        self.assertEqual((one("58 de la Ley 3/2007")["category"], one("58 de la Ley 3/2007")["target_law"]), ("valid", by_boe["BOE-A-2007-6115"]))
+        self.assertEqual(one("29 de la Ley 2/2006")["category"], "unresolved_external")
+        self.assertEqual(one("24 del RPH")["category"], "unresolved_ambiguous")
+        self.assertEqual((one("1 del Real Decreto 10")["category"], one("1 del Real Decreto 10")["num"]), ("valid", 0))
+        self.assertEqual((one("adicional décima")["category"], one("adicional décima")["target_law"]), ("valid", by_boe["BOE-A-1991-14391"]))
+        self.assertEqual((one("2 de este reglamento")["category"], one("2 de este reglamento")["target_law"]), ("valid", by_boe["BOE-A-2025-99999"]))
+        self.assertEqual(one("158 de este")["category"], "unresolved_ambiguous")
+        self.assertEqual(one("Decreto 188/2010")["category"], "unresolved_external")
+        self.assertEqual((one("34, 2,")["num"], one("34, 2,")["cited_sub"]), (34, 2))
+        self.assertEqual([e["num"] for e in entries if "35.2 y 3" in e["text"]], [35])
+        self.assertEqual(one("109.1.a)")["category"], "unresolved_ambiguous")
+        self.assertFalse(any(e["block_id"] == "dt" for e in entries))
 
 
 class ObligationDeduplicationTest(unittest.TestCase):

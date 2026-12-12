@@ -1,16 +1,16 @@
 {
   "blocks": {
-    "active": 287843,
-    "inactive": 6684,
+    "active": 283075,
+    "inactive": 11452,
     "total": 294527
   },
   "duplicates": {
     "headings_appearances": 15060,
     "headings_unique": 4018,
-    "precepts_appearances": 2635,
-    "precepts_unique": 864
+    "precepts_appearances": 2614,
+    "precepts_unique": 854
   },
-  "fecha_corte": "20261212",
+  "fecha_corte": "2026-12-12T21:09:49Z",
   "laws": {
     "active": 6865,
     "by_status": {
@@ -34,43 +34,43 @@
   },
   "layer_b": {
     "categories": {
-      "dangling": 1358,
-      "inactive_block": 1904,
-      "inactive_law": 69,
-      "inactive_law_block": 9501,
-      "outgoing_from_inactive_law": 48826,
-      "unresolved_ambiguous": 45157,
-      "unresolved_external": 40004,
-      "valid": 154300
+      "dangling": 506,
+      "inactive_block": 3491,
+      "inactive_law": 36,
+      "inactive_law_block": 9332,
+      "outgoing_from_inactive_law": 48743,
+      "unresolved_ambiguous": 45209,
+      "unresolved_external": 31764,
+      "valid": 159302
     },
-    "total_extracted": 301119
+    "total_extracted": 298383
   },
   "lean_obligations": {
     "by_kind": {
-      "dangling": 1076,
-      "duplicate": 864,
-      "inactive_block": 1030,
-      "inactive_law": 1428,
-      "inactive_law_block": 3419,
-      "valid": 53070
+      "dangling": 449,
+      "duplicate": 854,
+      "inactive_block": 2058,
+      "inactive_law": 1427,
+      "inactive_law_block": 3373,
+      "valid": 54901
     },
     "shards_index": 888,
     "shards_proofs": 888,
     "theorems_eslaw": 38,
-    "theorems_gen": 2440,
-    "total": 60887
+    "theorems_gen": 2565,
+    "total": 63062
   },
   "proved_findings": {
-    "layer_b_dangling": 1358,
+    "layer_b_dangling": 506,
     "precept_duplicates": {
-      "appearances": 2635,
-      "unique": 864
+      "appearances": 2614,
+      "unique": 854
     }
   },
   "resolved": {
     "layer_a_external_not_in_corpus": 28584,
     "layer_a_valid_law_target": 23686,
-    "layer_b_valid": 154300
+    "layer_b_valid": 159302
   },
   "structural_observations": {
     "heading_duplicates": {
@@ -79,14 +79,14 @@
     },
     "layer_a_inactive_law": 5014,
     "layer_a_outgoing_from_inactive_law": 15979,
-    "layer_b_inactive_block": 1904,
-    "layer_b_inactive_law": 69,
-    "layer_b_inactive_law_block": 9501,
-    "layer_b_outgoing_from_inactive_law": 48826
+    "layer_b_inactive_block": 3491,
+    "layer_b_inactive_law": 36,
+    "layer_b_inactive_law_block": 9332,
+    "layer_b_outgoing_from_inactive_law": 48743
   },
   "unresolved": {
     "layer_a_unresolved_missing_target": 600,
-    "layer_b_unresolved_ambiguous": 45157,
-    "layer_b_unresolved_external": 40004
+    "layer_b_unresolved_ambiguous": 45209,
+    "layer_b_unresolved_external": 31764
   }
 }
