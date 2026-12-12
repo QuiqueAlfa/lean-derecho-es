@@ -263,6 +263,14 @@ class CitationExtractionTest(unittest.TestCase):
         self.assertEqual(by_block["Artículo 2"], [(1, "valid"), (3, "valid")])
         self.assertEqual(by_block["Artículo 3"], [(0, "unresolved_ambiguous"), (2, "valid")])
 
+        titulo_to_id = {block["titulo"]: block["id"] for block in corpus["laws"][0]["blocks"]}
+        self.assertEqual(
+            {entry["block_id"] for entry in corpus["layer_b"]["entries"]},
+            {"a_1", "a_2", "a_3"},
+        )
+        for entry in corpus["layer_b"]["entries"]:
+            self.assertEqual(entry["block_id"], titulo_to_id[entry["block_titulo"]])
+
     def test_long_window_captures_statute_past_dotted_apartado(self):
         corpus_by_boe = {"BOE-A-2015-11724": 1}
         text = "previsto en el artículo 47 bis. 1. a) del texto refundido de la Ley General de la Seguridad Social."

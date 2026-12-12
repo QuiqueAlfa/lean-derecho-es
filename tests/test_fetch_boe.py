@@ -1,9 +1,12 @@
 import datetime as dt
 import glob
+import json
 import os
 import sys
 import tempfile
 import unittest
+import urllib.parse
+from unittest import mock
 
 TOOLS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
 sys.path.insert(0, TOOLS_DIR)
@@ -13,7 +16,7 @@ import fetch_boe  # noqa: E402
 BOE_ID = "BOE-A-2015-10565"
 
 
-def fixture_xml(*, analisis=True, texto=True, derogacion="N", agotada="N"):
+def fixture_xml(*, analisis=True, texto=True, anulacion="N", derogacion="N", agotada="N"):
     analisis_xml = (
         "<analisis><referencias><anteriores/><posteriores/></referencias></analisis>"
         if analisis
@@ -36,6 +39,7 @@ def fixture_xml(*, analisis=True, texto=True, derogacion="N", agotada="N"):
       <ambito codigo="1">Estatal</ambito>
       <rango codigo="1300">Ley</rango>
       <titulo>Ley 39/2015, de 1 de octubre, del Procedimiento Administrativo Común.</titulo>
+      <estatus_anulacion>{anulacion}</estatus_anulacion>
       <estatus_derogacion>{derogacion}</estatus_derogacion>
       <vigencia_agotada>{agotada}</vigencia_agotada>
       <estado_consolidacion codigo="3">Finalizado</estado_consolidacion>
@@ -45,6 +49,33 @@ def fixture_xml(*, analisis=True, texto=True, derogacion="N", agotada="N"):
   </data>
 </response>
 """.encode("utf-8")
+
+
+def catalog_item(boe_id, ambito="1"):
+    return {"identificador": boe_id, "ambito": {"codigo": ambito, "texto": "Estatal"}}
+
+
+def catalog_payload(items):
+    body = {"status": {"code": "200", "text": "ok"}, "data": items}
+    return json.dumps(body).encode("utf-8")
+
+
+class FakeCatalog:
+    """Sirve paginas del catalogo con el mismo contrato que ``fetch_with_retries``."""
+
+    def __init__(self, records):
+        self.records = records
+        self.requests = []
+
+    def __call__(self, path, accept, gzip_encoding=True, timeout=60.0, max_attempts=None):
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
+        offset = int(query["offset"][0])
+        limit = int(query["limit"][0])
+        self.requests.append((offset, limit))
+        page = self.records[offset:offset + limit]
+        if not page:
+            return b'{"status": {"code": "200", "text": "ok"}, "data": ""}', {}
+        return catalog_payload(page), {}
 
 
 class CacheAtomicityTest(unittest.TestCase):
@@ -79,6 +110,7 @@ class MetadataTest(unittest.TestCase):
         norm = fetch_boe.parse_norm_xml(fixture_xml())
 
         self.assertEqual(norm.metadata["fecha_actualizacion"], "20261119T090452Z")
+        self.assertEqual(norm.metadata["estatus_anulacion"], "N")
         self.assertEqual(norm.metadata["estatus_derogacion"], "N")
         self.assertEqual(norm.metadata["vigencia_agotada"], "N")
         self.assertEqual(norm.metadata["rango"], "Ley")
@@ -92,6 +124,35 @@ class MetadataTest(unittest.TestCase):
         derogada = fetch_boe.parse_norm_xml(fixture_xml(derogacion="S", agotada="S"))
         self.assertEqual(derogada.metadata["estatus_derogacion"], "S")
         self.assertEqual(derogada.metadata["vigencia_agotada"], "S")
+
+        anulada = fetch_boe.parse_norm_xml(fixture_xml(anulacion="S"))
+        self.assertEqual(anulada.metadata["estatus_anulacion"], "S")
+
+    def test_manifest_carries_annulment_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = [
+                fetch_boe.ensure_norm(BOE_ID, tmp, fetch_fn=lambda _: fixture_xml(anulacion="S")),
+            ]
+            manifest = fetch_boe.build_manifest("2026-12-12T00:00:00Z", "ids", 1, results)
+
+            self.assertEqual(manifest["laws"][0]["estatus_anulacion"], "S")
+            self.assertEqual(
+                fetch_boe.status_counts(manifest["laws"]),
+                {"vigentes": 0, "derogadas": 0, "anuladas": 1, "vigencia_agotada": 0},
+            )
+
+    def test_status_counts_apply_parser_precedence(self):
+        laws = [
+            {"estatus_anulacion": "S", "estatus_derogacion": "S", "vigencia_agotada": "S"},
+            {"estatus_anulacion": "N", "estatus_derogacion": "S", "vigencia_agotada": "S"},
+            {"estatus_anulacion": "N", "estatus_derogacion": "N", "vigencia_agotada": "S"},
+            {"estatus_anulacion": "N", "estatus_derogacion": "N", "vigencia_agotada": "N"},
+        ]
+
+        self.assertEqual(
+            fetch_boe.status_counts(laws),
+            {"vigentes": 1, "derogadas": 1, "anuladas": 1, "vigencia_agotada": 1},
+        )
 
 
 class RetryAndCacheReuseTest(unittest.TestCase):
@@ -119,6 +180,85 @@ class RetryAndCacheReuseTest(unittest.TestCase):
             self.assertTrue(second.reused)
             self.assertEqual(second.path, first.path)
             self.assertEqual(os.path.getmtime(first.path), mtime)
+
+
+class CatalogPaginationTest(unittest.TestCase):
+    def test_walk_filters_state_dedupes_and_stops_on_partial_page(self):
+        records = [
+            catalog_item("BOE-A-2021-0001"),
+            catalog_item("BOE-A-2021-0002", ambito="2"),
+            catalog_item("BOE-A-2021-0003"),
+            catalog_item("BOE-A-2021-0001"),
+            catalog_item("BOE-A-2021-0004"),
+            catalog_item("BOE-A-2021-0005"),
+            catalog_item("BOE-A-2021-0006"),
+        ]
+        fake = FakeCatalog(records)
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(fetch_boe, "fetch_with_retries", fake):
+                ids = fetch_boe.load_state_catalog(tmp, "2026-12-12T00:00:00Z", page_limit=3)
+            with open(os.path.join(tmp, "catalog-state.json"), encoding="utf-8") as handle:
+                payload = json.load(handle)
+
+        self.assertEqual(fake.requests, [(0, 3), (3, 3), (6, 3)])
+        self.assertEqual(
+            ids,
+            [
+                "BOE-A-2021-0001",
+                "BOE-A-2021-0003",
+                "BOE-A-2021-0004",
+                "BOE-A-2021-0005",
+                "BOE-A-2021-0006",
+            ],
+        )
+        self.assertEqual(
+            payload["pagination"],
+            {
+                "page_limit": 3,
+                "pages_fetched": 3,
+                "total_catalog_records": 7,
+                "duplicates_skipped": 1,
+            },
+        )
+        self.assertEqual(payload["total"], 5)
+
+    def test_empty_data_marker_ends_the_walk(self):
+        fake = FakeCatalog([catalog_item(f"BOE-A-2021-000{index}") for index in range(1, 4)])
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(fetch_boe, "fetch_with_retries", fake):
+                ids = fetch_boe.load_state_catalog(tmp, "2026-12-12T00:00:00Z", page_limit=3)
+
+        self.assertEqual(fake.requests, [(0, 3), (3, 3)])
+        self.assertEqual(len(ids), 3)
+
+    def test_repeated_page_is_rejected(self):
+        page = [
+            catalog_item("BOE-A-2021-0001"),
+            catalog_item("BOE-A-2021-0002"),
+            catalog_item("BOE-A-2021-0003"),
+        ]
+
+        def ignoring_offset(path, accept, gzip_encoding=True, timeout=60.0, max_attempts=None):
+            return catalog_payload(page), {}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(fetch_boe, "fetch_with_retries", ignoring_offset):
+                with self.assertRaises(fetch_boe.ValidationError):
+                    fetch_boe.load_state_catalog(tmp, "2026-12-12T00:00:00Z", page_limit=3)
+
+
+class RedirectResolutionTest(unittest.TestCase):
+    def test_non_standard_port_survives_relative_redirect(self):
+        current = ("http", "example.com", 8080, "/datosabiertos/api/legislacion-consolidada")
+
+        self.assertEqual(
+            fetch_boe._resolve_redirect(current, "/datosabiertos/otra"),
+            ("http", "example.com", 8080, "/datosabiertos/otra"),
+        )
+        self.assertEqual(
+            fetch_boe._resolve_redirect(current, "https://www.boe.es/x?y=1"),
+            ("https", "www.boe.es", None, "/x?y=1"),
+        )
 
 
 if __name__ == "__main__":

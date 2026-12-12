@@ -1,0 +1,92 @@
+{
+  "blocks": {
+    "active": 287843,
+    "inactive": 6684,
+    "total": 294527
+  },
+  "duplicates": {
+    "headings_appearances": 15060,
+    "headings_unique": 4018,
+    "precepts_appearances": 2635,
+    "precepts_unique": 864
+  },
+  "fecha_corte": "20261212",
+  "laws": {
+    "active": 6865,
+    "by_status": {
+      "anuladas": 16,
+      "derogadas": 1579,
+      "vigencia_agotada": 418,
+      "vigentes": 6865
+    },
+    "inactive": 2013,
+    "total": 8878
+  },
+  "layer_a": {
+    "categories": {
+      "external_not_in_corpus": 28584,
+      "inactive_law": 5014,
+      "outgoing_from_inactive_law": 15979,
+      "unresolved_missing_target": 600,
+      "valid_law_target": 23686
+    },
+    "total_extracted": 73863
+  },
+  "layer_b": {
+    "categories": {
+      "dangling": 1358,
+      "inactive_block": 1904,
+      "inactive_law": 69,
+      "inactive_law_block": 9501,
+      "outgoing_from_inactive_law": 48826,
+      "unresolved_ambiguous": 45157,
+      "unresolved_external": 40004,
+      "valid": 154300
+    },
+    "total_extracted": 301119
+  },
+  "lean_obligations": {
+    "by_kind": {
+      "dangling": 1076,
+      "duplicate": 864,
+      "inactive_block": 1030,
+      "inactive_law": 1428,
+      "inactive_law_block": 3419,
+      "valid": 53070
+    },
+    "shards_index": 888,
+    "shards_proofs": 888,
+    "theorems_eslaw": 38,
+    "theorems_gen": 2440,
+    "total": 60887
+  },
+  "proved_findings": {
+    "layer_b_dangling": 1358,
+    "precept_duplicates": {
+      "appearances": 2635,
+      "unique": 864
+    }
+  },
+  "resolved": {
+    "layer_a_external_not_in_corpus": 28584,
+    "layer_a_valid_law_target": 23686,
+    "layer_b_valid": 154300
+  },
+  "structural_observations": {
+    "heading_duplicates": {
+      "appearances": 15060,
+      "unique": 4018
+    },
+    "layer_a_inactive_law": 5014,
+    "layer_a_outgoing_from_inactive_law": 15979,
+    "layer_b_inactive_block": 1904,
+    "layer_b_inactive_law": 69,
+    "layer_b_inactive_law_block": 9501,
+    "layer_b_outgoing_from_inactive_law": 48826
+  },
+  "unresolved": {
+    "layer_a_unresolved_missing_target": 600,
+    "layer_b_unresolved_ambiguous": 45157,
+    "layer_b_unresolved_external": 40004
+  }
+}
