@@ -125,7 +125,6 @@ def unique_obligations(corpus: dict) -> dict[str, dict[tuple, dict]]:
     for citation in corpus["layer_b"]["entries"]:
         category = citation["category"]
         target = citation["target_law"]
-        source = citation["source_law"]
         if category == "valid":
             add_valid(target, citation["desig"])
         elif category == "inactive_law_block":
@@ -493,6 +492,12 @@ def generate_from_corpus(
     duplicates_appearances = sum(
         duplicate["count"] for law in laws for duplicate in law["duplicates"]
     )
+    heading_duplicates_unique = sum(len(law.get("heading_duplicates", [])) for law in laws)
+    heading_duplicates_appearances = sum(
+        duplicate["count"]
+        for law in laws
+        for duplicate in law.get("heading_duplicates", [])
+    )
 
     summary = {
         "fecha_corte": corpus.get("fecha_corte", ""),
@@ -516,6 +521,8 @@ def generate_from_corpus(
             ),
             "duplicates_unique": duplicates_unique,
             "duplicates_appearances": duplicates_appearances,
+            "heading_duplicates_unique": heading_duplicates_unique,
+            "heading_duplicates_appearances": heading_duplicates_appearances,
             "layer_a_total": corpus["layer_a"]["total_extracted"],
             "layer_a_categories": layer_a,
             "layer_b_total": corpus["layer_b"]["total_extracted"],
