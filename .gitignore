@@ -1,0 +1,21 @@
+# Datos de entrada y código generado (nunca se commitean)
+src-data/
+Gen/
+
+# Artefactos de compilación de Lean 4
+.lake/
+*.olean
+*.ilean
+*.olean.tmp
+*.trace
+*.hash
+
+# Documentos de dirección locales
+PROMPT.md
+PLAN.md
+PROGRESS.md
+
+# Python
+__pycache__/
+.pytest_cache/
+.venv/
