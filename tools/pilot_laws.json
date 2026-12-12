@@ -1,0 +1,130 @@
+[
+  {
+    "boe_id": "BOE-A-1978-31229",
+    "titulo": "Constitución Española",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-1889-4763",
+    "titulo": "Código Civil",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-1995-25444",
+    "titulo": "Código Penal (Ley Orgánica 10/1995)",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2015-11430",
+    "titulo": "Estatuto de los Trabajadores (RDL 2/2015)",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2015-10565",
+    "titulo": "Ley 39/2015, del Procedimiento Administrativo Común de las Administraciones Públicas",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2015-10566",
+    "titulo": "Ley 40/2015, de Régimen Jurídico del Sector Público",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2000-323",
+    "titulo": "Ley 1/2000, de Enjuiciamiento Civil",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-1882-6036",
+    "titulo": "Ley de Enjuiciamiento Criminal",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-1985-12666",
+    "titulo": "Ley Orgánica 6/1985, del Poder Judicial",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2003-23186",
+    "titulo": "Ley 58/2003, General Tributaria",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2006-20764",
+    "titulo": "Ley 35/2006, del Impuesto sobre la Renta de las Personas Físicas",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-1992-28740",
+    "titulo": "Ley 37/1992, del Impuesto sobre el Valor Añadido",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2010-10544",
+    "titulo": "Ley de Sociedades de Capital (RDL 1/2010)",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2017-12902",
+    "titulo": "Ley 9/2017, de Contratos del Sector Público",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2018-16673",
+    "titulo": "Ley Orgánica 3/2018, de Protección de Datos Personales y garantía de los derechos digitales",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-1998-16718",
+    "titulo": "Ley 29/1998, reguladora de la Jurisdicción Contencioso-administrativa",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2011-15936",
+    "titulo": "Ley 36/2011, reguladora de la jurisdicción social",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2015-11724",
+    "titulo": "Ley General de la Seguridad Social (RDL 8/2015)",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-1997-25336",
+    "titulo": "Ley 50/1997, del Gobierno",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-2013-12887",
+    "titulo": "Ley 19/2013, de transparencia, acceso a la información pública y buen gobierno",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-1985-11672",
+    "titulo": "Ley Orgánica 5/1985, del Régimen Electoral General",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-1985-5392",
+    "titulo": "Ley 7/1985, reguladora de las Bases del Régimen Local",
+    "estado": "vigente"
+  },
+  {
+    "boe_id": "BOE-A-1992-26318",
+    "titulo": "Ley 30/1992, de Régimen Jurídico de las Administraciones Públicas y del Procedimiento Administrativo Común",
+    "estado": "derogada",
+    "nota": "Derogada por la Ley 39/2015 y la Ley 40/2015"
+  },
+  {
+    "boe_id": "BOE-A-1995-7730",
+    "titulo": "Estatuto de los Trabajadores de 1995 (RDL 1/1995)",
+    "estado": "derogada",
+    "nota": "Derogado por el RDL 2/2015"
+  },
+  {
+    "boe_id": "BOE-A-1994-14960",
+    "titulo": "Ley General de la Seguridad Social de 1994 (RDL 1/1994)",
+    "estado": "derogada",
+    "nota": "Derogada por el RDL 8/2015"
+  }
+]

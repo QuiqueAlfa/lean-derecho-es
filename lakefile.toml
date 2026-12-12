@@ -1,0 +1,9 @@
+name = "eslaw"
+version = "0.1.0"
+defaultTargets = ["EsLaw"]
+
+[[lean_lib]]
+name = "EsLaw"
+
+[[lean_lib]]
+name = "Gen"
