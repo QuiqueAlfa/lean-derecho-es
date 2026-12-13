@@ -1,6 +1,7 @@
 # Datos de entrada y código generado (nunca se commitean)
 src-data/
 Gen/
+Gen.lean
 
 # Artefactos de compilación de Lean 4
 .lake/
@@ -10,7 +11,8 @@ Gen/
 *.trace
 *.hash
 
-# Documentos de dirección locales
+# Documentos locales
+AGENTS.md
 PROMPT.md
 PLAN.md
 PROGRESS.md

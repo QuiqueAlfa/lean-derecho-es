@@ -1,0 +1,1176 @@
+{
+  "before_vs_after": {
+    "blocks": {
+      "active": {
+        "after": 283075,
+        "before": 287843,
+        "delta": -4768
+      },
+      "inactive": {
+        "after": 11452,
+        "before": 6684,
+        "delta": 4768
+      },
+      "total": {
+        "after": 294527,
+        "before": 294527,
+        "delta": 0
+      }
+    },
+    "duplicates": {
+      "headings_appearances": {
+        "after": 15060,
+        "before": 15060,
+        "delta": 0
+      },
+      "headings_unique": {
+        "after": 4018,
+        "before": 4018,
+        "delta": 0
+      },
+      "precepts_appearances": {
+        "after": 2614,
+        "before": 2635,
+        "delta": -21
+      },
+      "precepts_unique": {
+        "after": 854,
+        "before": 864,
+        "delta": -10
+      }
+    },
+    "laws": {
+      "active": 6865,
+      "by_status": {
+        "anuladas": 16,
+        "derogadas": 1579,
+        "vigencia_agotada": 418,
+        "vigentes": 6865
+      },
+      "download_errors": 0,
+      "inactive": 2013,
+      "missing_analisis": 0,
+      "total": 8878
+    },
+    "layer_a": {
+      "categories": {
+        "external_not_in_corpus": {
+          "after": 28584,
+          "before": 28584,
+          "delta": 0
+        },
+        "inactive_law": {
+          "after": 5014,
+          "before": 5014,
+          "delta": 0
+        },
+        "outgoing_from_inactive_law": {
+          "after": 15979,
+          "before": 15979,
+          "delta": 0
+        },
+        "unresolved_missing_target": {
+          "after": 600,
+          "before": 600,
+          "delta": 0
+        },
+        "valid_law_target": {
+          "after": 23686,
+          "before": 23686,
+          "delta": 0
+        }
+      },
+      "total_extracted": {
+        "after": 73863,
+        "before": 73863,
+        "delta": 0
+      }
+    },
+    "layer_b": {
+      "categories": {
+        "dangling": {
+          "after": 506,
+          "before": 1358,
+          "delta": -852,
+          "delta_pct": -62.7
+        },
+        "inactive_block": {
+          "after": 3491,
+          "before": 1904,
+          "delta": 1587,
+          "delta_pct": 83.4
+        },
+        "inactive_law": {
+          "after": 36,
+          "before": 69,
+          "delta": -33,
+          "delta_pct": -47.8
+        },
+        "inactive_law_block": {
+          "after": 9332,
+          "before": 9501,
+          "delta": -169,
+          "delta_pct": -1.8
+        },
+        "outgoing_from_inactive_law": {
+          "after": 48743,
+          "before": 48826,
+          "delta": -83,
+          "delta_pct": -0.2
+        },
+        "unresolved_ambiguous": {
+          "after": 45209,
+          "before": 45157,
+          "delta": 52,
+          "delta_pct": 0.1
+        },
+        "unresolved_external": {
+          "after": 31764,
+          "before": 40004,
+          "delta": -8240,
+          "delta_pct": -20.6
+        },
+        "valid": {
+          "after": 159302,
+          "before": 154300,
+          "delta": 5002,
+          "delta_pct": 3.2
+        }
+      },
+      "total_extracted": {
+        "after": 298383,
+        "before": 301119,
+        "delta": -2736,
+        "delta_pct": -0.9
+      }
+    },
+    "lean_verification": {
+      "axioms_clean_theorems": 2603,
+      "cold_build_jobs": 3567,
+      "cold_build_seconds": 302.82,
+      "lean_toolchain": "leanprover/lean4:v4.36.0",
+      "obligations_by_kind": {
+        "dangling": {
+          "after": 449,
+          "before": 1076,
+          "delta": -627
+        },
+        "duplicate": {
+          "after": 854,
+          "before": 864,
+          "delta": -10
+        },
+        "inactive_block": {
+          "after": 2058,
+          "before": 1030,
+          "delta": 1028
+        },
+        "inactive_law": {
+          "after": 1427,
+          "before": 1428,
+          "delta": -1
+        },
+        "inactive_law_block": {
+          "after": 3373,
+          "before": 3419,
+          "delta": -46
+        },
+        "valid": {
+          "after": 54901,
+          "before": 53070,
+          "delta": 1831
+        }
+      },
+      "obligations_total": {
+        "after": 63062,
+        "before": 60887,
+        "delta": 2175
+      },
+      "shards_index": 888,
+      "shards_proofs": 888,
+      "shortcuts": {
+        "axiom": 0,
+        "max_heartbeats_0": 0,
+        "native_decide": 0,
+        "sorry": 0
+      },
+      "theorems_eslaw": {
+        "after": 38,
+        "before": 38,
+        "delta": 0
+      },
+      "theorems_gen": {
+        "after": 2565,
+        "before": 2440,
+        "delta": 125
+      },
+      "theorems_total": {
+        "after": 2603,
+        "before": 2478,
+        "delta": 125
+      }
+    },
+    "scope_note": "Transición histórica de Hito 4 (antes vs. después de la limpieza del extractor guiada por dev), sobre la que se ejecutaron las auditorías manuales dev y holdout. Las cifras vigentes tras el endurecimiento posterior (exclusión de bloques con vigencia futura posterior a la fecha de corte) constan en current_corpus y coinciden exactamente con results/counts.json."
+  },
+  "current_corpus": {
+    "block_exclusions": {
+      "active_laws_with_zero_blocks": 69,
+      "affected_laws": 42,
+      "affected_laws_left_with_zero_blocks": 23,
+      "effective_block_delta": -1030,
+      "future_blocks_also_unrecognized": 4,
+      "future_blocks_excluded": 1034,
+      "laws_with_zero_blocks_total": 96,
+      "no_version_blocks_excluded": 0,
+      "non_structural_blocks_excluded": 180,
+      "skipped_blocks_total": 21828,
+      "unrecognized_blocks_excluded": 21648
+    },
+    "blocks": {
+      "active": 282045,
+      "delta_vs_hito4": {
+        "active": -1030,
+        "inactive": 0,
+        "total": -1030
+      },
+      "inactive": 11452,
+      "total": 293497
+    },
+    "duplicates": {
+      "delta_vs_hito4": {
+        "headings_appearances": -42,
+        "headings_unique": -13,
+        "precepts_appearances": 0,
+        "precepts_unique": 0
+      },
+      "headings_appearances": 15018,
+      "headings_unique": 4005,
+      "precepts_appearances": 2614,
+      "precepts_unique": 854,
+      "shifted_positions_note": "En BOE-A-2007-20555 se desplazaron 8 posiciones de bloque al excluirse 8 bloques con vigencia futura."
+    },
+    "fecha_corte": "2026-12-12T21:09:49Z",
+    "laws": {
+      "active": 6865,
+      "by_status": {
+        "anuladas": 16,
+        "derogadas": 1579,
+        "vigencia_agotada": 418,
+        "vigentes": 6865
+      },
+      "download_errors": 0,
+      "inactive": 2013,
+      "missing_analisis": 0,
+      "total": 8878
+    },
+    "layer_a": {
+      "categories": {
+        "external_not_in_corpus": 28584,
+        "inactive_law": 5014,
+        "outgoing_from_inactive_law": 15979,
+        "unresolved_missing_target": 600,
+        "valid_law_target": 23686
+      },
+      "delta_vs_hito4": 0,
+      "total_extracted": 73863
+    },
+    "layer_b": {
+      "categories": {
+        "dangling": 506,
+        "inactive_block": 3490,
+        "inactive_law": 36,
+        "inactive_law_block": 9331,
+        "outgoing_from_inactive_law": 48743,
+        "unresolved_ambiguous": 45151,
+        "unresolved_external": 31637,
+        "valid": 157960
+      },
+      "csv_totals": {
+        "dangling": 506,
+        "inactive": 12857,
+        "unresolved": 76788
+      },
+      "delta_vs_hito4": {
+        "dangling": 0,
+        "dangling_note": "Cambio neto 0: salen 3 citas emitidas desde bloques futuros excluidos y entran 3 citas cuyo destino futuro desapareció de la partición vigente al corte.",
+        "inactive_block": -1,
+        "inactive_csv_total": -2,
+        "inactive_law": 0,
+        "inactive_law_block": -1,
+        "outgoing_from_inactive_law": 0,
+        "total_extracted": -1529,
+        "unresolved_ambiguous": -58,
+        "unresolved_csv_total": -185,
+        "unresolved_external": -127,
+        "valid": -1342
+      },
+      "total_extracted": 296854
+    },
+    "lean_verification": {
+      "axioms_clean_theorems": 2603,
+      "cold_build_jobs": 3567,
+      "delta_vs_hito4": {
+        "obligations_total": -378,
+        "valid": -378
+      },
+      "lean_toolchain": "leanprover/lean4:v4.36.0",
+      "obligations_by_kind": {
+        "dangling": 449,
+        "duplicate": 854,
+        "inactive_block": 2058,
+        "inactive_law": 1427,
+        "inactive_law_block": 3373,
+        "valid": 54523
+      },
+      "obligations_total": 62684,
+      "shards_index": 888,
+      "shards_proofs": 888,
+      "shortcuts": {
+        "axiom": 0,
+        "max_heartbeats_0": 0,
+        "native_decide": 0,
+        "sorry": 0
+      },
+      "theorems_eslaw": 38,
+      "theorems_gen": 2565,
+      "theorems_total": 2603
+    },
+    "scope_note": "Cifras vigentes del corpus endurecido tras descartar en parse_boe.select_version los bloques cuya versión más antigua tiene vigencia posterior a la fecha de corte (2026-12-12T21:09:49Z). Coinciden exactamente con results/counts.json."
+  },
+  "dev_audit": {
+    "dangling": {
+      "population_split": 566,
+      "population_total": 1358,
+      "sample_size": 60,
+      "strata": {
+        "self=0|kind=articulo": 24,
+        "self=0|kind=disposicion": 3,
+        "self=1|kind=articulo": 26,
+        "self=1|kind=disposicion": 7
+      },
+      "systematic_fp_patterns_fixed": [
+        {
+          "count_in_sample": 19,
+          "pattern": "Deícticos («esta/presente ley», «este código») en contextos modificativos o entrecomillados"
+        },
+        {
+          "count_in_sample": 8,
+          "pattern": "Canónicos ausentes o referencias a la LEC de 1881 resueltas a la LEC 1/2000"
+        },
+        {
+          "count_in_sample": 7,
+          "pattern": "«Reglamento de la Ley X aprobado por RD Y» resuelto erróneamente a la Ley X"
+        },
+        {
+          "count_in_sample": 5,
+          "pattern": "Cláusulas de reforma «en la redacción dada por»"
+        },
+        {
+          "count_in_sample": 4,
+          "pattern": "Ventana de 160 caracteres cruzando cláusula o frase"
+        },
+        {
+          "count_in_sample": 4,
+          "pattern": "Designaciones límite («Art 158-159», «Artículo único», ordinal ausente, «. dos»)"
+        },
+        {
+          "count_in_sample": 2,
+          "pattern": "Expresión regular de menciones UE con límite de palabra tras paréntesis de cierre"
+        },
+        {
+          "count_in_sample": 2,
+          "pattern": "Acrónimos locales o desconocidos replegados a la norma origen"
+        },
+        {
+          "count_in_sample": 2,
+          "pattern": "Abreviaturas «RD-L» y «Decreto N/YYYY» no reconocidas"
+        },
+        {
+          "count_in_sample": 2,
+          "pattern": "Etiquetas <span> inline partiendo palabras («Real De creto-ley») y coma tras «Ley Orgánica,»"
+        },
+        {
+          "count_in_sample": 1,
+          "pattern": "Homónimo autonómico (País Vasco) resuelto a norma estatal"
+        }
+      ],
+      "verdicts": {
+        "fp": {
+          "ci95_wilson_pct": [
+            84.1,
+            97.4
+          ],
+          "count": 56,
+          "pct": 93.3
+        },
+        "oe": {
+          "ci95_wilson_pct": [
+            1.7,
+            13.7
+          ],
+          "count": 3,
+          "pct": 5.0
+        },
+        "vp": {
+          "ci95_wilson_pct": [
+            0.3,
+            8.9
+          ],
+          "count": 1,
+          "pct": 1.7
+        },
+        "vp_plus_oe": {
+          "ci95_wilson_pct": [
+            2.6,
+            15.9
+          ],
+          "count": 4,
+          "pct": 6.7
+        }
+      }
+    },
+    "duplicate": {
+      "oe_subtypes": {
+        "anexos": 21,
+        "convenio_y_acuerdo": 7,
+        "norma_aprobatoria_y_texto_aprobado": 20,
+        "reglamento_e_itc": 9
+      },
+      "population_split": 528,
+      "population_total": 864,
+      "sample_size": 60,
+      "strata": {
+        "kind=articulo|count=2": 36,
+        "kind=articulo|count=3+": 14,
+        "kind=disposicion|count=2": 10
+      },
+      "systematic_fp_patterns_fixed": [
+        {
+          "count_in_sample": 1,
+          "pattern": "Bloque con marca parentética «(Derogado) Se deroga por…» no detectado por block_inactive (BOE-A-1963-5030, bloque a3)"
+        }
+      ],
+      "verdicts": {
+        "fp": {
+          "ci95_wilson_pct": [
+            0.3,
+            8.9
+          ],
+          "count": 1,
+          "pct": 1.7
+        },
+        "oe": {
+          "ci95_wilson_pct": [
+            86.3,
+            98.3
+          ],
+          "count": 57,
+          "pct": 95.0
+        },
+        "vp": {
+          "ci95_wilson_pct": [
+            0.9,
+            11.4
+          ],
+          "count": 2,
+          "pct": 3.3
+        },
+        "vp_plus_oe": {
+          "ci95_wilson_pct": [
+            91.1,
+            99.7
+          ],
+          "count": 59,
+          "pct": 98.3
+        }
+      }
+    },
+    "inactive": {
+      "inactive_law_stratum_vp_oe": {
+        "count": 0,
+        "pct": 0.0,
+        "sample_size": 10
+      },
+      "population_split": 6042,
+      "population_total": 11474,
+      "sample_size": 60,
+      "strata": {
+        "inactive_block": 11,
+        "inactive_law": 10,
+        "inactive_law_block": 39
+      },
+      "systematic_fp_patterns_fixed": [
+        "Extracción de citas desde bloques origen ya caducados dentro de normas vigentes",
+        "Ventana de 160 caracteres sin corte en el siguiente artículo o límite de cláusula",
+        "Desambiguación de homónimos sin comprobar la fecha «de <día> de <mes>»",
+        "Coma de apartado en singular («artículo 34, 2,») tratada como lista de artículos",
+        "Siglas no reconocidas (LOTT, TRLA, RDPH) replegando a la norma origen",
+        "Disposiciones propias no cualificadas capturadas por una norma mencionada posteriormente"
+      ],
+      "verdicts": {
+        "fp": {
+          "ci95_wilson_pct": [
+            42.5,
+            66.9
+          ],
+          "count": 33,
+          "pct": 55.0
+        },
+        "vp_oe": {
+          "ci95_wilson_pct": [
+            33.1,
+            57.5
+          ],
+          "count": 27,
+          "pct": 45.0
+        }
+      },
+      "weighted_estimate_approx": {
+        "fp_pct": 46.3,
+        "vp_oe_pct": 53.7
+      }
+    },
+    "unresolved": {
+      "population_split": 44597,
+      "population_total": 85161,
+      "sample_size": 60,
+      "strata": {
+        "unresolved_ambiguous": 30,
+        "unresolved_external": 30
+      },
+      "systematic_fn_patterns_addressed": [
+        {
+          "count_in_sample": 15,
+          "pattern": "Autorreferencias mediante «este Reglamento/Orden/Estatuto»"
+        },
+        {
+          "count_in_sample": 6,
+          "pattern": "Alias canónicos frecuentes ausentes del diccionario de resolución"
+        }
+      ],
+      "verdicts": {
+        "fn_resolvable": {
+          "ci95_wilson_pct": [
+            55.8,
+            78.7
+          ],
+          "count": 41,
+          "pct": 68.3
+        },
+        "fp_noise": {
+          "ci95_wilson_pct": [
+            1.7,
+            13.7
+          ],
+          "count": 3,
+          "pct": 5.0
+        },
+        "vp_ok": {
+          "ci95_wilson_pct": [
+            17.1,
+            39.0
+          ],
+          "count": 16,
+          "pct": 26.7
+        }
+      }
+    }
+  },
+  "fecha_corte": "2026-12-12T21:09:49Z",
+  "holdout_audit": {
+    "dangling": {
+      "base_rate_share_of_layer_b_pct": 0.17,
+      "by_stratum": {
+        "self=0|kind=articulo": {
+          "fp": 35,
+          "oe": 4,
+          "sample_size": 41,
+          "vp": 2
+        },
+        "self=0|kind=disposicion": {
+          "fp": 4,
+          "oe": 0,
+          "sample_size": 5,
+          "vp": 1
+        },
+        "self=1|kind=articulo": {
+          "fp": 9,
+          "oe": 1,
+          "sample_size": 13,
+          "vp": 3
+        },
+        "self=1|kind=disposicion": {
+          "fp": 1,
+          "oe": 0,
+          "sample_size": 1,
+          "vp": 0
+        }
+      },
+      "population_split": 376,
+      "population_strata": {
+        "self=0|kind=articulo": 261,
+        "self=0|kind=disposicion": 31,
+        "self=1|kind=articulo": 81,
+        "self=1|kind=disposicion": 3
+      },
+      "population_total": 506,
+      "sample_size": 60,
+      "strata": {
+        "self=0|kind=articulo": 41,
+        "self=0|kind=disposicion": 5,
+        "self=1|kind=articulo": 13,
+        "self=1|kind=disposicion": 1
+      },
+      "verdicts": {
+        "fp": {
+          "ci95_wilson_pct": [
+            70.1,
+            89.4
+          ],
+          "count": 49,
+          "pct": 81.7
+        },
+        "oe": {
+          "ci95_wilson_pct": [
+            3.6,
+            18.1
+          ],
+          "count": 5,
+          "pct": 8.3
+        },
+        "vp": {
+          "ci95_wilson_pct": [
+            4.7,
+            20.1
+          ],
+          "count": 6,
+          "pct": 10.0
+        },
+        "vp_plus_oe": {
+          "ci95_wilson_pct": [
+            10.6,
+            29.9
+          ],
+          "count": 11,
+          "pct": 18.3
+        }
+      }
+    },
+    "duplicate": {
+      "fp_from_inactive_blocks": 0,
+      "oe_subtypes": {
+        "OE-A_norma_aprobatoria_y_texto_aprobado": 44,
+        "OE-B_convenio_y_protocolo": 1,
+        "OE-C_anexos_con_articulado_propio": 10,
+        "OE-D_reglamento_e_itc": 1
+      },
+      "population_split": 335,
+      "population_strata": {
+        "kind=articulo|count=2": 256,
+        "kind=articulo|count=3+": 24,
+        "kind=disposicion|count=2": 55
+      },
+      "population_total": 854,
+      "sample_size": 60,
+      "strata": {
+        "kind=articulo|count=2": 45,
+        "kind=articulo|count=3+": 3,
+        "kind=disposicion|count=2": 12
+      },
+      "verdicts": {
+        "fp": {
+          "ci95_wilson_pct": [
+            0.9,
+            11.4
+          ],
+          "count": 2,
+          "pct": 3.3
+        },
+        "oe": {
+          "ci95_wilson_pct": [
+            84.1,
+            97.4
+          ],
+          "count": 56,
+          "pct": 93.3
+        },
+        "vp": {
+          "ci95_wilson_pct": [
+            0.9,
+            11.4
+          ],
+          "count": 2,
+          "pct": 3.3
+        },
+        "vp_plus_oe": {
+          "ci95_wilson_pct": [
+            88.6,
+            99.1
+          ],
+          "count": 58,
+          "pct": 96.7
+        }
+      }
+    },
+    "inactive": {
+      "by_subcategory": {
+        "inactive_block": {
+          "fp": 1,
+          "population_holdout": 1628,
+          "population_weight_pct": 25.94,
+          "sample_size": 13,
+          "vp_oe": {
+            "ci95_wilson_pct": [
+              66.7,
+              98.6
+            ],
+            "count": 12,
+            "pct": 92.3
+          }
+        },
+        "inactive_law": {
+          "fp": 6,
+          "population_holdout": 19,
+          "population_weight_pct": 0.3,
+          "sample_size": 10,
+          "vp_oe": {
+            "ci95_wilson_pct": [
+              16.8,
+              68.7
+            ],
+            "count": 4,
+            "pct": 40.0
+          }
+        },
+        "inactive_law_block": {
+          "fp": 0,
+          "population_holdout": 4629,
+          "population_weight_pct": 73.76,
+          "sample_size": 37,
+          "vp_oe": {
+            "ci95_wilson_pct": [
+              90.6,
+              100.0
+            ],
+            "count": 37,
+            "pct": 100.0
+          }
+        }
+      },
+      "false_inactive_status_errors": 0,
+      "population_split": 6276,
+      "population_strata": {
+        "inactive_block": 1628,
+        "inactive_law": 19,
+        "inactive_law_block": 4629
+      },
+      "population_total": 12859,
+      "sample_size": 60,
+      "strata": {
+        "inactive_block": 13,
+        "inactive_law": 10,
+        "inactive_law_block": 37
+      },
+      "verdicts": {
+        "fp": {
+          "ci95_wilson_pct": [
+            5.8,
+            22.2
+          ],
+          "count": 7,
+          "pct": 11.7
+        },
+        "vp_oe": {
+          "ci95_wilson_pct": [
+            77.8,
+            94.2
+          ],
+          "count": 53,
+          "pct": 88.3
+        }
+      },
+      "vp_oe_subtypes": {
+        "derogatoria_transitoria": {
+          "count": 6,
+          "sample_pct": 10.0,
+          "weighted_pct": 8.0
+        },
+        "mandato_modificativo": {
+          "count": 14,
+          "sample_pct": 23.3,
+          "weighted_pct": 27.9
+        },
+        "remision_viva": {
+          "count": 33,
+          "sample_pct": 55.0,
+          "weighted_pct": 61.9
+        }
+      },
+      "weighted_estimate": {
+        "fp_pct": 2.2,
+        "vp_oe_pct": 97.8
+      }
+    },
+    "scope_note": "Los veredictos de la auditoría manual de 240 casos (163 normas distintas) corresponden al lote auditado en Hito 4. Al regenerar la muestra sobre los CSV actuales tras excluir bloques con vigencia futura, 238/240 filas (99,17 %) son idénticas y solo se sustituyen 2 filas (0,83 %), no re-auditadas; véase sampling.holdout.post_hardening_impact.",
+    "unresolved": {
+      "by_subcategory": {
+        "unresolved_ambiguous": {
+          "fn_resolvable": 11,
+          "fp_noise": 1,
+          "sample_size": 30,
+          "vp_ok": 18
+        },
+        "unresolved_external": {
+          "fn_resolvable": 9,
+          "fp_noise": 0,
+          "sample_size": 30,
+          "vp_ok": 21
+        }
+      },
+      "population_split": 37499,
+      "population_strata": {
+        "unresolved_ambiguous": 21896,
+        "unresolved_external": 15603
+      },
+      "population_total": 76973,
+      "sample_size": 60,
+      "strata": {
+        "unresolved_ambiguous": 30,
+        "unresolved_external": 30
+      },
+      "verdicts": {
+        "fn_resolvable": {
+          "ci95_wilson_pct": [
+            22.7,
+            45.9
+          ],
+          "count": 20,
+          "pct": 33.3
+        },
+        "fp_noise": {
+          "ci95_wilson_pct": [
+            0.3,
+            8.9
+          ],
+          "count": 1,
+          "pct": 1.7
+        },
+        "vp_ok": {
+          "ci95_wilson_pct": [
+            52.4,
+            75.8
+          ],
+          "count": 39,
+          "pct": 65.0
+        }
+      }
+    }
+  },
+  "residual_fp_patterns": {
+    "dangling": [
+      {
+        "count_in_holdout": 9,
+        "pattern": "Artículo propio atribuido a una norma mencionada posteriormente en la frase"
+      },
+      {
+        "count_in_holdout": 8,
+        "pattern": "Citas a la Ley de Enjuiciamiento Civil de 1881 sin fecha explícita resueltas a la LEC 1/2000"
+      },
+      {
+        "count_in_holdout": 7,
+        "pattern": "Citas a un Reglamento resueltas a su Ley habilitante sin fórmula explícita «aprobado por»"
+      },
+      {
+        "count_in_holdout": 6,
+        "pattern": "Referencias dentro de texto entrecomillado o modificativo"
+      },
+      {
+        "count_in_holdout": 5,
+        "pattern": "Disposiciones transitorias o finales internas atribuidas erróneamente a otra norma"
+      }
+    ],
+    "duplicate": [
+      {
+        "count_in_holdout": 2,
+        "pattern": "Sufijo de letra pegado al número («Artículo 7a» y «Artículo 29a» en BOE-A-1970-957); cero falsos positivos por bloques inactivos"
+      }
+    ],
+    "inactive": [
+      {
+        "count_in_holdout": 7,
+        "pattern": "Atribución de norma errónea (6 en inactive_law y 1 en inactive_block); cero casos en que un bloque o norma realmente vigente sea marcado como inactivo"
+      }
+    ],
+    "unresolved": [
+      {
+        "count_in_holdout": 1,
+        "pattern": "Ruido léxico en tabla o anexo de códigos (FP_NOISE)"
+      },
+      {
+        "count_in_holdout": 20,
+        "pattern": "Falsos negativos conservadores (FN_RESOLVABLE): citas en texto entrecomillado o modificativo dejadas sin resolver para evitar falsos dangling, «la Ley» en reglamentos y alias poco frecuentes"
+      }
+    ]
+  },
+  "sampling": {
+    "dev": {
+      "cases": 240,
+      "distinct_laws_by_category": {
+        "dangling": 49,
+        "duplicate": 37,
+        "inactive": 51,
+        "unresolved": 50
+      },
+      "distinct_laws_on_current_csvs": 175,
+      "distinct_laws_total": 171,
+      "population_scope": "population_total (98.857) es la suma del corpus completo pre-limpieza en las 4 categorías auditadas; population_split_total (51.733) es el tamaño de la partición dev en ese mismo corte. Al volver a ejecutar tools/sample_audit.py --split dev sobre los CSV post-limpieza actuales se obtienen 175 normas distintas.",
+      "population_split_total": 51733,
+      "population_total": 98857
+    },
+    "holdout": {
+      "cases": 240,
+      "distinct_laws_by_category": {
+        "dangling": 43,
+        "duplicate": 42,
+        "inactive": 52,
+        "unresolved": 49
+      },
+      "distinct_laws_total": 163,
+      "population_scope": "population_total (91.192) es la suma del corpus completo post-limpieza de Hito 4 en las 4 categorías auditadas; population_split_total (44.486) es el tamaño de la partición holdout auditada en ese corte.",
+      "population_split_total": 44486,
+      "population_total": 91192,
+      "post_hardening_impact": {
+        "current_population_corpus_by_category": {
+          "dangling": 506,
+          "duplicate": 854,
+          "inactive": 12857,
+          "unresolved": 76788
+        },
+        "current_population_corpus_total": 91005,
+        "current_population_split_by_category": {
+          "dangling": 377,
+          "duplicate": 335,
+          "inactive": 6275,
+          "unresolved": 37406
+        },
+        "current_population_split_total": 44393,
+        "distinct_laws_if_resampled_current": 162,
+        "identical_pct": 99.17,
+        "identical_rows": 238,
+        "replaced_rows": [
+          {
+            "added": {
+              "block_id": "a1-11",
+              "boe_id": "BOE-A-2021-21653"
+            },
+            "category": "dangling",
+            "removed": {
+              "block_id": "dd",
+              "boe_id": "BOE-A-2026-24928"
+            }
+          },
+          {
+            "added": {
+              "block_id": "dfcuaa",
+              "boe_id": "BOE-A-2010-11157"
+            },
+            "category": "unresolved",
+            "removed": {
+              "block_id": "a5",
+              "boe_id": "BOE-A-2026-19849"
+            }
+          }
+        ],
+        "replaced_rows_count": 2,
+        "replaced_rows_pct": 0.83,
+        "replaced_rows_reaudited": false,
+        "total_rows": 240
+      }
+    },
+    "holdout_isolated_until_post_cleanup": true,
+    "inactive_law_min_quota": 10,
+    "law_intersection": {
+      "dangling": 0,
+      "duplicate": 0,
+      "global": 0,
+      "inactive": 0,
+      "unresolved": 0
+    },
+    "law_key_fields": {
+      "dangling": "source_boe_id",
+      "duplicate": "boe_id",
+      "inactive": "source_boe_id",
+      "unresolved": "source_boe_id"
+    },
+    "per_category": 60,
+    "per_law_cap": 3,
+    "seed": 20260401,
+    "shared_xml_targets_dev_to_holdout": {
+      "count": 2,
+      "laws": [
+        {
+          "boe_id": "BOE-A-2000-323",
+          "title": "Ley 1/2000, de Enjuiciamiento Civil"
+        },
+        {
+          "boe_id": "BOE-A-2007-7786",
+          "title": "Ley Orgánica 4/2007, de modificación de la LOU"
+        }
+      ],
+      "note": "La partición dev/holdout garantiza intersección 0 por norma origen (source_boe_id/boe_id), pero no aísla destinos XML compartidos: estas 2 normas fueron consultadas como destino citado en casos de dev antes de aparecer como norma origen en holdout."
+    },
+    "split_rule": "sha256(f'{split_salt}:{law_key}').digest()[-1] % 2 -> 0: dev, 1: holdout",
+    "split_salt": "lean-derecho-espanol/auditoria-precision/v1",
+    "tool": "tools/sample_audit.py",
+    "total_audited_cases": 480,
+    "wilson_ci_methodology_note": "Los intervalos de confianza binomiales de Wilson al 95 % se reportan bajo la aproximación estándar de muestreo aleatorio simple, mientras que el diseño muestral real es estratificado y con tope de 3 casos por norma (PER_LAW_CAP = 3, muestreo por conglomerados acotado).",
+    "wilson_z": 1.959963984540054
+  },
+  "verified_examples": {
+    "dangling": [
+      {
+        "block_id": "a2-3",
+        "boe_id": "BOE-A-2010-10544",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2010-10544",
+        "note": "El artículo 20 bis cita el inexistente «artículo 26 bis» de la Ley de Sociedades de Capital (errata publicada; corresponde al artículo 22 bis).",
+        "split": "holdout",
+        "target_boe_id": "BOE-A-2010-10544",
+        "target_boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2010-10544",
+        "target_desig_label": "artículo 26 bis",
+        "verdict": "VP"
+      },
+      {
+        "block_id": "a37",
+        "boe_id": "BOE-A-2003-20254",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2003-20254",
+        "note": "El artículo 37.3 cita el «artículo 206 de esta Ley», pero la Ley 33/2003 (LPAP) termina en el artículo 197 (errata publicada; corresponde al artículo 206 de la Ley Hipotecaria).",
+        "split": "holdout",
+        "target_boe_id": "BOE-A-2003-20254",
+        "target_boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2003-20254",
+        "target_desig_label": "artículo 206",
+        "verdict": "VP"
+      },
+      {
+        "block_id": "da",
+        "boe_id": "BOE-A-2012-10385",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2012-10385",
+        "note": "La disposición adicional de la Ley 6/2012 cita el «artículo 43 de esta ley» cuando la norma solo contiene 5 bloques (artículo único; errata por el artículo 43.8 bis de la Ley 7/2010).",
+        "split": "holdout",
+        "target_boe_id": "BOE-A-2012-10385",
+        "target_boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2012-10385",
+        "target_desig_label": "artículo 43",
+        "verdict": "VP"
+      },
+      {
+        "block_id": "dftercera",
+        "boe_id": "BOE-A-2015-13437",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2015-13437",
+        "note": "La disposición final tercera del Real Decreto 1088/2015 cita la «disposición adicional décima de la Ley 21/2015», que solo tiene 6 disposiciones adicionales (corresponde a la DA 10.ª de la Ley 43/2003 de Montes).",
+        "split": "holdout",
+        "target_boe_id": "BOE-A-2015-8146",
+        "target_boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2015-8146",
+        "target_desig_label": "disposición adicional 10",
+        "verdict": "VP"
+      },
+      {
+        "block_id": "da",
+        "boe_id": "BOE-A-2015-13208",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2015-13208",
+        "note": "La disposición adicional décima del Real Decreto 1085/2015 cita el inexistente «artículo 3 quater» en el propio real decreto.",
+        "split": "dev",
+        "target_boe_id": "BOE-A-2015-13208",
+        "target_boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2015-13208",
+        "target_desig_label": "artículo 3 quater",
+        "verdict": "VP"
+      }
+    ],
+    "duplicate": [
+      {
+        "block_id": "da-57;da-58",
+        "boe_id": "BOE-A-2017-12902",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902",
+        "desig_label": "disposición adicional 57",
+        "note": "Ley 9/2017 (LCSP): dos bloques activos consecutivos rotulados «Disposición adicional quincuagésima séptima» (da-57 y da-58, el segundo con [sic] del propio BOE antes de la 59.ª).",
+        "split": "holdout",
+        "verdict": "VP"
+      },
+      {
+        "block_id": "daquinta;daquinta-2",
+        "boe_id": "BOE-A-2006-22865",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2006-22865",
+        "desig_label": "disposición adicional 5",
+        "note": "Ley 42/2006 (PGE 2007): dos bloques activos rotulados «Disposición adicional quinta» (daquinta y daquinta-2, el segundo situado entre la 24.ª y la 26.ª).",
+        "split": "holdout",
+        "verdict": "VP"
+      },
+      {
+        "block_id": "df-2;df-3",
+        "boe_id": "BOE-A-2013-10861",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2013-10861",
+        "desig_label": "disposición final 2",
+        "note": "Orden ESS/1897/2013: dos bloques activos consecutivos rotulados «Disposición final segunda» (df-2 y df-3).",
+        "split": "dev",
+        "verdict": "VP"
+      },
+      {
+        "block_id": "dasegunda;dasegunda-2",
+        "boe_id": "BOE-A-1996-4945",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-1996-4945",
+        "desig_label": "disposición adicional 2",
+        "note": "Real Decreto 145/1996: dos bloques activos rotulados «Disposición adicional segunda» (dasegunda y dasegunda-2).",
+        "split": "dev",
+        "verdict": "VP"
+      }
+    ],
+    "inactive": [
+      {
+        "block_id": "a4",
+        "boe_id": "BOE-A-2014-3376",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2014-3376",
+        "category": "inactive_block",
+        "note": "El artículo 4 del Real Decreto 216/2014 remite literalmente al artículo 86.2 del Real Decreto 1955/2000, cuyo bloque contenedor (target_desig_label = «artículo 86») figura como «(Derogado)» desde el 12-02-2026.",
+        "split": "holdout",
+        "target_boe_id": "BOE-A-2000-24019",
+        "target_boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2000-24019",
+        "target_desig_label": "artículo 86",
+        "verdict": "VP_OE"
+      },
+      {
+        "block_id": "a13",
+        "boe_id": "BOE-A-2001-24964",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2001-24964",
+        "category": "inactive_block",
+        "note": "El artículo 13 de la Ley 23/2001 remite al artículo 49 de la Ley Orgánica 8/1985 (LODE), que consta como «(Derogado)».",
+        "split": "holdout",
+        "target_boe_id": "BOE-A-1985-12978",
+        "target_boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-1985-12978",
+        "target_desig_label": "artículo 49",
+        "verdict": "VP_OE"
+      },
+      {
+        "block_id": "a16",
+        "boe_id": "BOE-A-2012-15715",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2012-15715",
+        "category": "inactive_law_block",
+        "note": "El artículo 16 del Real Decreto 1723/2012 remite al artículo 15 de la derogada Ley 30/1992.",
+        "split": "holdout",
+        "target_boe_id": "BOE-A-1992-26318",
+        "target_boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-1992-26318",
+        "target_desig_label": "artículo 15",
+        "verdict": "VP_OE"
+      },
+      {
+        "block_id": "a3",
+        "boe_id": "BOE-A-2004-6426",
+        "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2004-6426",
+        "category": "inactive_law_block",
+        "note": "El artículo 3 del Real Decreto 479/2004 remite al artículo 3 del Real Decreto 372/2003, derogado el 10-10-2024.",
+        "split": "holdout",
+        "target_boe_id": "BOE-A-2003-6488",
+        "target_boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2003-6488",
+        "target_desig_label": "artículo 3",
+        "verdict": "VP_OE"
+      }
+    ]
+  }
+}
