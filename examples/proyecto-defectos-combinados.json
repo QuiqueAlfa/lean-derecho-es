@@ -1,0 +1,28 @@
+{
+  "title": "Proyecto de reforma con defectos combinados de la Ley 39/2015, de 1 de octubre, del Procedimiento Administrativo Común de las Administraciones Públicas",
+  "description": "Propuesta de ejemplo que mezcla citas nuevas conformes al ordenamiento vigente con defectos intencionados de destino y de clasificación de citas, para ejercitar todas las categorías del linter y su verificación en el kernel de Lean 4.",
+  "actions": [
+    {
+      "action": "add",
+      "target_boe_id": "BOE-A-2015-10565",
+      "desig": "Artículo 14 bis",
+      "text": "Las Administraciones Públicas ajustarán su actuación al artículo 103 de la Constitución Española y a los principios de buena administración que impone el artículo 21 de la Ley 39/2015, de 1 de octubre. Los interesados conservarán en todo caso los derechos que les reconocía el artículo 35 de la Ley 30/1992, de 26 de noviembre, así como el derecho de asociación previsto en el artículo 49 de la Ley Orgánica 8/1985, de 3 de julio, sin perjuicio de lo establecido en el artículo 999 de la Ley 39/2015, de 1 de octubre."
+    },
+    {
+      "action": "modify",
+      "target_boe_id": "BOE-A-2015-10565",
+      "desig": "Artículo 999",
+      "text": "La Administración garantizará la resolución expresa de los procedimientos conforme al artículo 21 de la Ley 39/2015, de 1 de octubre."
+    },
+    {
+      "action": "modify",
+      "target_boe_id": "BOE-A-1992-26318",
+      "desig": "Artículo 1"
+    },
+    {
+      "action": "add",
+      "target_boe_id": "BOE-A-2015-10565",
+      "desig": "Artículo 1"
+    }
+  ]
+}
