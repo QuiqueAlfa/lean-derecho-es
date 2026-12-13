@@ -117,7 +117,7 @@ theorem chunksHaveNoDesig_sound {desig : DesigCode} :
 
 /-! ### Single-obligation checkers and soundness theorems -/
 
-/-- O(1)-local witness check for `ValidRef`. -/
+/-- Local witness check for `ValidRef` (`O(chunkIdx + blockIdx)` list traversal via `getBlock?`). -/
 def checkValidRef (p : LawPartition) (desig : DesigCode) (chunkIdx blockIdx : Nat) : Bool :=
   match p.status.isActive with
   | false => false
@@ -153,7 +153,7 @@ theorem checkInactiveLawRef_sound (p : LawPartition)
   | false => exact hact
   | true => rw [hact] at h; cases h
 
-/-- O(1)-local witness check for `InactiveLawBlockRef`. -/
+/-- Local witness check for `InactiveLawBlockRef` (`O(chunkIdx + blockIdx)` list traversal via `getBlock?`). -/
 def checkInactiveLawBlockRef (p : LawPartition) (desig : DesigCode)
     (chunkIdx blockIdx : Nat) : Bool :=
   match p.status.isActive with
@@ -230,7 +230,7 @@ theorem checkDanglingRef_sound (p : LawPartition) (desig : DesigCode)
     rw [hact] at h
     exact ⟨hact, chunksHaveNoDesig_sound h⟩
 
-/-- O(1)-local two-witness check for `DuplicateDesig`. -/
+/-- Local two-witness check for `DuplicateDesig` (`O(c1 + i1 + c2 + i2)` list traversal via `getBlock?`). -/
 def checkDuplicateDesig (p : LawPartition) (desig : DesigCode)
     (c1 i1 c2 i2 : Nat) : Bool :=
   match p.status.isActive with

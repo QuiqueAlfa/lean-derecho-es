@@ -499,6 +499,18 @@ def measure_axioms(root: str, names: list[str], chunk_size: int = 1000) -> tuple
     return errors, time.perf_counter() - started
 
 
+def check_axioms(root: str, names: list[str], build_exit: int) -> tuple[list[str], float, int]:
+    """Errores de axiomas, segundos y teoremas realmente comprobados.
+
+    Si la compilacion fallo no se invoca ``#print axioms``, asi que el numero de
+    teoremas comprobados es ``0`` y nunca el total generado.
+    """
+    if build_exit != 0:
+        return [f"build fallo con codigo {build_exit}"], 0.0, 0
+    errors, seconds = measure_axioms(root, names)
+    return errors, seconds, len(names)
+
+
 def run_scenario(
     name: str,
     spec: dict,
@@ -581,14 +593,11 @@ def run_scenario(
     )
 
     names = [theorem["name"] for theorem in summary["theorems"]]
-    if build_exit == 0:
-        axiom_errors, axiom_seconds = measure_axioms(root, names)
-    else:
-        axiom_errors, axiom_seconds = [f"build fallo con codigo {build_exit}"], 0.0
+    axiom_errors, axiom_seconds, theorems_checked = check_axioms(root, names, build_exit)
     result.update(
         {
             "axioms_seconds": round(axiom_seconds, 3),
-            "theorems_checked": len(names),
+            "theorems_checked": theorems_checked,
             "axioms_ok": not axiom_errors,
             "axiom_errors": axiom_errors[:10],
         }

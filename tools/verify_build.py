@@ -23,55 +23,166 @@ import shutil
 import subprocess
 import sys
 import time
+import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from generate_lean import LAYER_A_CATEGORIES, LAYER_B_CATEGORIES, OBLIGATION_KINDS  # noqa: E402
+from generate_lean import (  # noqa: E402
+    CHUNK_SIZE,
+    LAYER_A_CATEGORIES,
+    LAYER_B_CATEGORIES,
+    OBLIGATION_KINDS,
+)
 
 ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 FORBIDDEN_AXIOM_MARKERS = ("sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler")
-SHORTCUT_PATTERN = re.compile(r"\b(?:sorry|axiom|native_decide)\b|maxHeartbeats\s+0")
+SHORTCUT_PATTERN = re.compile(
+    r"\b(?:sorry|axiom|native_decide)\b"
+    r"|\b(?:weak\.)?maxHeartbeats\s+0\b"
+    r"|«?debug»?\s*\.\s*«?skipKernelTC»?"
+    r"|\bset_option\s+[A-Za-z0-9_.«»]*[«»]"
+)
+THEOREM_MODIFIER_TOKEN = (
+    r"(?:@\[[^\]]*\]|private|protected|noncomputable|local|scoped|partial|unsafe|meta)"
+)
 THEOREM_PATTERN = re.compile(
-    r"^\s*(?:noncomputable\s+)?theorem\s+([A-Za-z0-9_.'!?]+)"
+    rf"^\s*(?P<mods>(?:{THEOREM_MODIFIER_TOKEN}\s+)*)theorem\s+(?P<name>[A-Za-z0-9_.'!?]+)"
 )
 NAMESPACE_PATTERN = re.compile(r"^\s*namespace\s+([A-Za-z0-9_.]+)")
 END_NAMESPACE_PATTERN = re.compile(r"^\s*end\s+([A-Za-z0-9_.]+)")
 
+BATCH_HEADER_RE = re.compile(
+    r"^\s*(?:private\s+)?(?:noncomputable\s+)?def\s+batch_(\w+)\s*:\s*List\s+([A-Za-z0-9_.]+)\s*:="
+)
+SHARD_THEOREM_START_RE = re.compile(
+    rf"^\s*(?:{THEOREM_MODIFIER_TOKEN}\s+)*theorem\s+thm_(\w+)\b"
+)
+TOP_LEVEL_DECL_RE = re.compile(
+    r"^(?:(?:import|namespace|open|end|private|protected|noncomputable|local|scoped|partial|unsafe|meta|def|theorem)\b|@\[)"
+)
+BATCH_SPECS = {
+    "valid": {
+        "list_type": "ValidWitness",
+        "prop": "ValidRef",
+        "sound": "checkValidBatch_sound",
+        "checker": "checkValidBatch",
+        "item_re": re.compile(
+            r"^\{\s*target\s*:=\s*Gen\.Index\.law_(\d+)\s*,\s*desig\s*:=\s*(\d+)\s*,\s*"
+            r"chunkIdx\s*:=\s*(\d+)\s*,\s*blockIdx\s*:=\s*(\d+)\s*\}\s*,?$"
+        ),
+    },
+    "inactive_law": {
+        "list_type": "LawPartition",
+        "prop": "InactiveLawRef",
+        "sound": "checkInactiveLawBatch_sound",
+        "checker": "checkInactiveLawBatch",
+        "item_re": re.compile(r"^Gen\.Index\.law_(\d+)\s*,?$"),
+    },
+    "inactive_law_block": {
+        "list_type": "InactiveLawBlockWitness",
+        "prop": "InactiveLawBlockRef",
+        "sound": "checkInactiveLawBlockBatch_sound",
+        "checker": "checkInactiveLawBlockBatch",
+        "item_re": re.compile(
+            r"^\{\s*target\s*:=\s*Gen\.Index\.law_(\d+)\s*,\s*desig\s*:=\s*(\d+)\s*,\s*"
+            r"chunkIdx\s*:=\s*(\d+)\s*,\s*blockIdx\s*:=\s*(\d+)\s*\}\s*,?$"
+        ),
+    },
+    "inactive_block": {
+        "list_type": "InactiveBlockWitness",
+        "prop": "InactiveBlockRef",
+        "sound": "checkInactiveBlockBatch_sound",
+        "checker": "checkInactiveBlockBatch",
+        "item_re": re.compile(
+            r"^\{\s*target\s*:=\s*Gen\.Index\.law_(\d+)\s*,\s*desig\s*:=\s*(\d+)\s*,\s*"
+            r"chunkIdx\s*:=\s*(\d+)\s*,\s*blockIdx\s*:=\s*(\d+)\s*\}\s*,?$"
+        ),
+    },
+    "dangling": {
+        "list_type": "DanglingObligation",
+        "prop": "DanglingRef",
+        "sound": "checkDanglingBatch_sound",
+        "checker": "checkDanglingBatch",
+        "item_re": re.compile(
+            r"^\{\s*target\s*:=\s*Gen\.Index\.law_(\d+)\s*,\s*desig\s*:=\s*(\d+)\s*\}\s*,?$"
+        ),
+    },
+    "duplicate": {
+        "list_type": "DuplicateWitness",
+        "prop": "DuplicateDesig",
+        "sound": "checkDuplicateBatch_sound",
+        "checker": "checkDuplicateBatch",
+        "item_re": re.compile(
+            r"^\{\s*target\s*:=\s*Gen\.Index\.law_(\d+)\s*,\s*desig\s*:=\s*(\d+)\s*,\s*"
+            r"chunk1\s*:=\s*(\d+)\s*,\s*idx1\s*:=\s*(\d+)\s*,\s*"
+            r"chunk2\s*:=\s*(\d+)\s*,\s*idx2\s*:=\s*(\d+)\s*\}\s*,?$"
+        ),
+    },
+}
+
+
+_OUTSIDE_COMMENT_RE = re.compile(
+    r'"(?:\\.|[^"\\])*"'
+    r"|(?<![A-Za-z0-9_'])'(?:\\.|[^'\\\n])'"
+    r"|--[^\n]*"
+    r"|/-",
+    re.DOTALL,
+)
+_INSIDE_COMMENT_RE = re.compile(r"/-|-/")
+
 
 def strip_lean_comments(text: str) -> str:
     """Elimina comentarios de linea y bloque (anidados), sustituyendo bloques por espacio
-    y preservando los saltos de linea para mantener exactos los numeros de linea."""
+    y preservando los saltos de linea y literales de cadena."""
+    if "--" not in text and "/-" not in text:
+        return text
     result: list[str] = []
-    index = 0
+    pos = 0
     length = len(text)
     depth = 0
-    while index < length:
-        if depth == 0 and text.startswith("--", index):
-            newline = text.find("\n", index)
-            if newline == -1:
-                break
-            index = newline
-            continue
-        if text.startswith("/-", index):
-            if depth == 0:
-                result.append(" ")
-            depth += 1
-            index += 2
-            continue
-        if depth > 0 and text.startswith("-/", index):
-            depth -= 1
-            index += 2
-            continue
+    while pos < length:
         if depth == 0:
-            result.append(text[index])
-        elif text[index] == "\n":
-            result.append("\n")
-        index += 1
+            match = _OUTSIDE_COMMENT_RE.search(text, pos)
+            if not match:
+                result.append(text[pos:])
+                break
+            start, end = match.span()
+            token = match.group(0)
+            if token == "/-":
+                if start > pos:
+                    result.append(text[pos:start])
+                result.append(" ")
+                depth = 1
+            elif token.startswith("--"):
+                if start > pos:
+                    result.append(text[pos:start])
+            else:
+                result.append(text[pos:end])
+            pos = end
+        else:
+            match = _INSIDE_COMMENT_RE.search(text, pos)
+            if not match:
+                result.append("\n" * text.count("\n", pos))
+                break
+            end = match.end()
+            result.append("\n" * text.count("\n", pos, end))
+            if match.group(0) == "/-":
+                depth += 1
+            else:
+                depth -= 1
+            pos = end
     return "".join(result)
 
 
 def collect_eslaw_theorems(root: str) -> list[str]:
-    """Recolecta los nombres cualificados de todos los teoremas publicos de ``EsLaw/*``."""
+    """Recolecta los nombres cualificados de todos los teoremas publicos de ``EsLaw/*``.
+
+    Reconoce modificadores y atributos en la misma linea (``protected``, ``@[...]``,
+    ``noncomputable``, etc.). Los teoremas ``private`` se omiten porque Lean 4.36.0
+    no permite consultarlos con ``#print axioms`` desde otro modulo; cualquier axioma
+    usado por un auxiliar privado se propaga a los teoremas publicos que lo invocan y
+    ``check_shortcuts`` escanea igualmente el codigo privado.
+    """
     eslaw_dir = os.path.join(root, "EsLaw")
     if not os.path.isdir(eslaw_dir):
         return []
@@ -97,7 +208,10 @@ def collect_eslaw_theorems(root: str) -> list[str]:
                     continue
                 thm_match = THEOREM_PATTERN.match(line)
                 if thm_match:
-                    thm_name = thm_match.group(1)
+                    mods_without_attrs = re.sub(r"@\[[^\]]*\]", " ", thm_match.group("mods"))
+                    if re.search(r"\bprivate\b", mods_without_attrs):
+                        continue
+                    thm_name = thm_match.group("name")
                     qualified = ".".join(ns_stack + [thm_name]) if ns_stack else thm_name
                     theorems.append(qualified)
     return theorems
@@ -118,8 +232,95 @@ def lean_files(root: str) -> list[str]:
     return sorted(paths)
 
 
+def _flatten_toml_options(mapping: dict, prefix: str = "") -> list[tuple[str, object]]:
+    items: list[tuple[str, object]] = []
+    for key, value in mapping.items():
+        full_key = f"{prefix}.{key}" if prefix else str(key)
+        if isinstance(value, dict):
+            items.extend(_flatten_toml_options(value, full_key))
+        else:
+            items.append((full_key, value))
+    return items
+
+
+def _normalize_option_name(name: str) -> str:
+    cleaned = name.replace("«", "").replace("»", "").strip()
+    while cleaned.startswith("weak."):
+        cleaned = cleaned[len("weak."):]
+    return cleaned
+
+
+def _check_lean_options_dict(path: str, section: str, options: dict, errors: list[str]) -> None:
+    for raw_key, value in _flatten_toml_options(options):
+        key = _normalize_option_name(raw_key)
+        if key == "maxHeartbeats":
+            if (isinstance(value, int) and not isinstance(value, bool) and value == 0) or (
+                isinstance(value, str) and value.strip() == "0"
+            ):
+                errors.append(
+                    f"opcion prohibida en {path} ({section}): {raw_key} = {value!r}"
+                )
+        elif key == "debug.skipKernelTC":
+            if (
+                value is True
+                or (isinstance(value, str) and value.strip().lower() == "true")
+                or (isinstance(value, int) and not isinstance(value, bool) and value != 0)
+            ):
+                errors.append(
+                    f"opcion prohibida en {path} ({section}): {raw_key} = {value!r}"
+                )
+
+
+def _check_lakefile_toml(root: str) -> list[str]:
+    path = os.path.join(root, "lakefile.toml")
+    if not os.path.isfile(path):
+        return []
+    errors: list[str] = []
+    try:
+        with open(path, "rb") as handle:
+            data = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        return [f"error leyendo {path}: {exc}"]
+
+    def walk(node: object, section: str) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                child_section = f"{section}.{key}" if section else str(key)
+                if key == "leanOptions" and isinstance(value, dict):
+                    _check_lean_options_dict(path, child_section, value, errors)
+                elif key in {
+                    "moreLeanArgs",
+                    "moreServerArgs",
+                    "moreGlobalServerArgs",
+                } and isinstance(value, list):
+                    for arg in value:
+                        if not isinstance(arg, str):
+                            continue
+                        normalized = arg.replace("«", "").replace("»", "").strip()
+                        if re.search(
+                            r"(?:^|-D)(?:weak\.)?maxHeartbeats\s*=\s*0\b", normalized
+                        ) or re.search(
+                            r"(?:^|-D)(?:weak\.)?debug\.skipKernelTC\s*=\s*true\b",
+                            normalized,
+                            re.IGNORECASE,
+                        ):
+                            errors.append(
+                                f"argumento prohibido en {path} ({child_section}): {arg!r}"
+                            )
+                elif isinstance(value, (dict, list)):
+                    walk(value, child_section)
+        elif isinstance(node, list):
+            for idx, item in enumerate(node):
+                if isinstance(item, (dict, list)):
+                    walk(item, f"{section}[{idx}]")
+
+    walk(data, "")
+    return errors
+
+
 def check_shortcuts(root: str) -> list[str]:
     errors: list[str] = []
+    errors.extend(_check_lakefile_toml(root))
     for path in lean_files(root):
         with open(path, "r", encoding="utf-8") as handle:
             code = strip_lean_comments(handle.read())
@@ -131,20 +332,32 @@ def check_shortcuts(root: str) -> list[str]:
 
 def lean_environment() -> dict[str, str]:
     environment = dict(os.environ)
-    elan_home = environment.get("ELAN_HOME") or r"H:\elan"
-    environment["ELAN_HOME"] = elan_home
-    elan_bin = os.path.join(elan_home, "bin")
-    if os.path.isdir(elan_bin):
-        environment["PATH"] = elan_bin + os.pathsep + environment.get("PATH", "")
+    elan_home = environment.get("ELAN_HOME", "").strip()
+    if not elan_home:
+        current_path = environment.get("PATH", "")
+        if (
+            shutil.which("lake", path=current_path) is None
+            and shutil.which("lean", path=current_path) is None
+            and os.path.isdir(r"H:\elan\bin")
+        ):
+            elan_home = r"H:\elan"
+            environment["ELAN_HOME"] = elan_home
+    if elan_home:
+        elan_bin = os.path.join(elan_home, "bin")
+        if os.path.isdir(elan_bin):
+            environment["PATH"] = elan_bin + os.pathsep + environment.get("PATH", "")
     return environment
 
 
 def lake_executable() -> str:
-    executable = shutil.which("lake", path=lean_environment()["PATH"])
+    env = lean_environment()
+    executable = shutil.which("lake", path=env.get("PATH", ""))
     if executable:
         return executable
     fallback = os.path.join(r"H:\elan", "bin", "lake.exe")
-    return fallback
+    if os.path.isfile(fallback):
+        return fallback
+    return "lake"
 
 
 def run_build(root: str) -> tuple[bool, str, float]:
@@ -215,61 +428,162 @@ def print_axioms(
     return errors, "\n".join(outputs)
 
 
-def _batch_counts(proofs_dir: str) -> tuple[dict[str, int], dict[str, int], list[str]]:
-    """Cuenta elementos por lote y teoremas por tipo en los shards de pruebas."""
+def _theorem_matches_spec(local: str, kind: str, normalized_decl: str) -> bool:
+    spec = BATCH_SPECS[kind]
+    thm_name = re.escape(f"thm_{local}")
+    batch_name = re.escape(f"batch_{local}")
+    if kind == "inactive_law":
+        prop_expr = rf"{spec['prop']} \1"
+    else:
+        prop_expr = rf"{spec['prop']} \1\.target \1\.desig"
+    sound_re = (
+        rf"^theorem {thm_name} : (?:∀|forall) (\w+) ∈ {batch_name}, "
+        rf"{prop_expr} := {spec['sound']} {batch_name} \(by decide \+kernel\)$"
+    )
+    if re.fullmatch(sound_re, normalized_decl):
+        return True
+    direct_re = (
+        rf"^theorem {thm_name} : {spec['checker']} {batch_name} = true := by decide \+kernel$"
+    )
+    return bool(re.fullmatch(direct_re, normalized_decl))
+
+
+def _parse_batch_item(kind: str, stripped: str) -> tuple[tuple, tuple | None] | None:
+    match = BATCH_SPECS[kind]["item_re"].match(stripped)
+    if not match:
+        return None
+    if kind == "inactive_law":
+        return (int(match.group(1)),), None
+    if kind == "dangling":
+        return (int(match.group(1)), int(match.group(2))), None
+    if kind == "duplicate":
+        return (
+            (int(match.group(1)), int(match.group(2))),
+            (int(match.group(3)), int(match.group(4)), int(match.group(5)), int(match.group(6))),
+        )
+    return (
+        (int(match.group(1)), int(match.group(2))),
+        (int(match.group(3)), int(match.group(4))),
+    )
+
+
+def _inspect_proof_shards(
+    proofs_dir: str,
+) -> tuple[dict[str, int], dict[str, int], dict[str, list[tuple[tuple, tuple | None]]], list[str]]:
+    """Parsea lotes, tuplas y teoremas reales de los shards en ``Gen/Proofs``."""
     batch_sizes: dict[str, int] = {}
     theorem_counts: dict[str, int] = {}
+    emitted_by_kind: dict[str, list[tuple[tuple, tuple | None]]] = {
+        kind: [] for kind in OBLIGATION_KINDS
+    }
     errors: list[str] = []
-    batch_pattern = re.compile(
-        r"^\s*(?:private\s+)?(?:noncomputable\s+)?def\s+batch_(\w+)\s*:\s*List", re.MULTILINE
-    )
     if not os.path.isdir(proofs_dir):
-        return batch_sizes, theorem_counts, [f"no existe {proofs_dir}"]
+        return batch_sizes, theorem_counts, emitted_by_kind, [f"no existe {proofs_dir}"]
+
     for name in sorted(os.listdir(proofs_dir)):
         if not name.endswith(".lean"):
             continue
         prefix = name[:-5]
         with open(os.path.join(proofs_dir, name), "r", encoding="utf-8") as handle:
-            lines = handle.read().splitlines()
+            code = strip_lean_comments(handle.read())
+        lines = code.splitlines()
         index = 0
-        while index < len(lines):
-            match = batch_pattern.match(lines[index])
-            if not match:
+        line_count = len(lines)
+        while index < line_count:
+            line = lines[index]
+            batch_match = BATCH_HEADER_RE.match(line)
+            if batch_match:
+                local = batch_match.group(1)
+                list_type = batch_match.group(2)
+                batch_key = f"{prefix}::{local}"
+                kind = local.rsplit("_", 1)[0]
+                if kind not in BATCH_SPECS:
+                    errors.append(f"lote batch_{batch_key} con tipo desconocido")
+                    index += 1
+                    continue
+                expected_type = BATCH_SPECS[kind]["list_type"]
+                if list_type != expected_type:
+                    errors.append(
+                        f"Lean: lote batch_{batch_key} usa List {list_type} "
+                        f"en lugar de List {expected_type}"
+                    )
                 index += 1
+                while index < line_count and "[" not in lines[index]:
+                    if lines[index].strip():
+                        errors.append(
+                            f"Lean: cabecera inesperada en lote batch_{batch_key}: {lines[index].strip()!r}"
+                        )
+                    index += 1
+                if index >= line_count:
+                    errors.append(f"Lean: lote batch_{batch_key} sin apertura '['")
+                    break
+                index += 1
+                count = 0
+                closed = False
+                while index < line_count:
+                    stripped = lines[index].strip()
+                    if stripped == "]":
+                        closed = True
+                        index += 1
+                        break
+                    if not stripped:
+                        index += 1
+                        continue
+                    parsed_item = _parse_batch_item(kind, stripped)
+                    if parsed_item is None:
+                        errors.append(
+                            f"Lean: entrada no valida en batch_{batch_key}: {stripped!r}"
+                        )
+                    else:
+                        emitted_by_kind[kind].append(parsed_item)
+                        count += 1
+                    index += 1
+                if not closed:
+                    errors.append(f"Lean: lote batch_{batch_key} sin cierre ']'")
+                if batch_key in batch_sizes:
+                    errors.append(f"lote duplicado batch_{batch_key}")
+                batch_sizes[batch_key] = count
                 continue
-            batch_key = f"{prefix}::{match.group(1)}"
-            index += 1
-            while index < len(lines) and "[" not in lines[index]:
+
+            thm_match = SHARD_THEOREM_START_RE.match(line)
+            if thm_match:
+                local = thm_match.group(1)
+                theorem_key = f"{prefix}::thm_{local}"
+                kind = local.rsplit("_", 1)[0]
+                decl_lines = [line]
                 index += 1
+                while index < line_count:
+                    next_line = lines[index]
+                    if TOP_LEVEL_DECL_RE.match(next_line):
+                        break
+                    decl_lines.append(next_line)
+                    index += 1
+                normalized = re.sub(r"\s+", " ", " ".join(decl_lines)).strip()
+                if theorem_key in theorem_counts:
+                    errors.append(f"teorema duplicado {theorem_key}")
+                theorem_counts[theorem_key] = theorem_counts.get(theorem_key, 0) + 1
+                if kind not in BATCH_SPECS:
+                    errors.append(f"Lean: teorema {theorem_key} con tipo desconocido")
+                elif not _theorem_matches_spec(local, kind, normalized):
+                    errors.append(
+                        f"Lean: teorema {theorem_key} no verifica el predicado esperado "
+                        f"para {kind} con decide +kernel"
+                    )
+                continue
+
             index += 1
-            count = 0
-            while index < len(lines) and lines[index].strip() != "]":
-                stripped = lines[index].strip()
-                if stripped.startswith("{") or stripped.startswith("Gen.Index.law_"):
-                    count += 1
-                index += 1
-            if batch_key in batch_sizes:
-                errors.append(f"lote duplicado batch_{batch_key}")
-            batch_sizes[batch_key] = count
-            index += 1
-        for match in re.finditer(
-            r"^\s*theorem\s+thm_(\w+)\s*:", "\n".join(lines), re.MULTILINE
-        ):
-            theorem_key = f"{prefix}::thm_{match.group(1)}"
-            if theorem_key in theorem_counts:
-                errors.append(f"teorema duplicado thm_{theorem_key}")
-            theorem_counts[theorem_key] = theorem_counts.get(theorem_key, 0) + 1
+
     for batch_key in batch_sizes:
-        local = batch_key.split("::", 1)[1]
-        theorem_local = f"{batch_key.split('::', 1)[0]}::thm_{local}"
+        shard_name, local = batch_key.split("::", 1)
+        theorem_local = f"{shard_name}::thm_{local}"
         if theorem_local not in theorem_counts:
             errors.append(f"lote batch_{batch_key} sin teorema")
     for theorem_key in theorem_counts:
-        local = theorem_key.split("::", 1)[1]
-        batch_local = f"{theorem_key.split('::', 1)[0]}::{local[len('thm_'):]}"
+        shard_name, local = theorem_key.split("::", 1)
+        batch_local = f"{shard_name}::{local[len('thm_'):]}"
         if batch_local not in batch_sizes:
             errors.append(f"teorema {theorem_key} sin lote")
-    return batch_sizes, theorem_counts, errors
+    return batch_sizes, theorem_counts, emitted_by_kind, errors
 
 
 def validate_accounting(parsed: dict, summary: dict, proofs_dir: str) -> tuple[list[str], dict]:
@@ -361,7 +675,7 @@ def validate_accounting(parsed: dict, summary: dict, proofs_dir: str) -> tuple[l
                 f"({len(declared)} declaradas, {len(expected_lists[kind])} esperadas)"
             )
 
-    batch_sizes, theorem_counts, proof_errors = _batch_counts(proofs_dir)
+    batch_sizes, theorem_counts, emitted_by_kind, proof_errors = _inspect_proof_shards(proofs_dir)
     errors.extend(proof_errors)
 
     emitted: dict[str, int] = {kind: 0 for kind in OBLIGATION_KINDS}
@@ -377,6 +691,101 @@ def validate_accounting(parsed: dict, summary: dict, proofs_dir: str) -> tuple[l
             errors.append(
                 f"Lean: lotes de {kind} suman {emitted[kind]} obligaciones pero "
                 f"parsed_corpus exige {len(expected_lists[kind])}"
+            )
+
+    laws_by_id = {law["law_id"]: law for law in laws}
+    for kind in OBLIGATION_KINDS:
+        emitted_items = emitted_by_kind[kind]
+        emitted_keys = [item[0] for item in emitted_items]
+        if len(emitted_keys) != len(set(emitted_keys)):
+            seen: set[tuple] = set()
+            dups: list[tuple] = []
+            for key in emitted_keys:
+                if key in seen:
+                    dups.append(key)
+                seen.add(key)
+            errors.append(
+                f"Lean: lotes de {kind} contienen {len(dups)} obligaciones duplicadas "
+                f"(ejemplo: {dups[:3]})"
+            )
+        emitted_set = set(emitted_keys)
+        expected_set = set(expected[kind].keys())
+        missing = sorted(expected_set - emitted_set)
+        extra = sorted(emitted_set - expected_set)
+        if missing:
+            errors.append(
+                f"Lean: faltan {len(missing)} obligaciones de {kind} en los lotes "
+                f"(ejemplo: {missing[:3]})"
+            )
+        if extra:
+            errors.append(
+                f"Lean: sobran {len(extra)} obligaciones de {kind} en los lotes "
+                f"(ejemplo: {extra[:3]})"
+            )
+        witness_errors = 0
+        for key, witness in emitted_items:
+            law = laws_by_id.get(key[0])
+            if law is None:
+                witness_errors += 1
+                continue
+            law_blocks = law["blocks"]
+            if kind == "inactive_law":
+                if law["status"] == "active":
+                    witness_errors += 1
+            elif kind == "valid":
+                desig = key[1]
+                chunk, block_idx = witness
+                idx = chunk * CHUNK_SIZE + block_idx
+                if (
+                    law["status"] != "active"
+                    or not (0 <= idx < len(law_blocks))
+                    or law_blocks[idx]["desig"] != desig
+                    or not law_blocks[idx]["active"]
+                ):
+                    witness_errors += 1
+            elif kind == "inactive_law_block":
+                desig = key[1]
+                chunk, block_idx = witness
+                idx = chunk * CHUNK_SIZE + block_idx
+                if (
+                    law["status"] == "active"
+                    or not (0 <= idx < len(law_blocks))
+                    or law_blocks[idx]["desig"] != desig
+                ):
+                    witness_errors += 1
+            elif kind == "inactive_block":
+                desig = key[1]
+                chunk, block_idx = witness
+                idx = chunk * CHUNK_SIZE + block_idx
+                if (
+                    law["status"] != "active"
+                    or not (0 <= idx < len(law_blocks))
+                    or law_blocks[idx]["desig"] != desig
+                    or law_blocks[idx]["active"]
+                ):
+                    witness_errors += 1
+            elif kind == "dangling":
+                if law["status"] != "active":
+                    witness_errors += 1
+            elif kind == "duplicate":
+                desig = key[1]
+                c1, i1, c2, i2 = witness
+                idx1 = c1 * CHUNK_SIZE + i1
+                idx2 = c2 * CHUNK_SIZE + i2
+                if (
+                    law["status"] != "active"
+                    or (c1, i1) == (c2, i2)
+                    or not (0 <= idx1 < len(law_blocks))
+                    or not (0 <= idx2 < len(law_blocks))
+                    or law_blocks[idx1]["desig"] != desig
+                    or not law_blocks[idx1]["active"]
+                    or law_blocks[idx2]["desig"] != desig
+                    or not law_blocks[idx2]["active"]
+                ):
+                    witness_errors += 1
+        if witness_errors:
+            errors.append(
+                f"Lean: {witness_errors} testigos inconsistentes de {kind} frente a parsed_corpus"
             )
 
     summary_theorem_counts: dict[str, int] = {kind: 0 for kind in OBLIGATION_KINDS}
@@ -422,7 +831,6 @@ def validate_accounting(parsed: dict, summary: dict, proofs_dir: str) -> tuple[l
         summary["proof_shards"]
     ):
         errors.append("resumen: shard_counts no coincide con los shards declarados")
-    laws_by_id = {law["law_id"]: law for law in laws}
     shard_laws: list[int] = []
     for shard in index_shards:
         shard_laws.extend(shard["laws"])

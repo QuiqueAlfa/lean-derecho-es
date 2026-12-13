@@ -209,7 +209,133 @@
         "before": 2478,
         "delta": 125
       }
-    }
+    },
+    "scope_note": "Transición histórica de Hito 4 (antes vs. después de la limpieza del extractor guiada por dev), sobre la que se ejecutaron las auditorías manuales dev y holdout. Las cifras vigentes tras el endurecimiento posterior (exclusión de bloques con vigencia futura posterior a la fecha de corte) constan en current_corpus y coinciden exactamente con results/counts.json."
+  },
+  "current_corpus": {
+    "block_exclusions": {
+      "active_laws_with_zero_blocks": 69,
+      "affected_laws": 42,
+      "affected_laws_left_with_zero_blocks": 23,
+      "effective_block_delta": -1030,
+      "future_blocks_also_unrecognized": 4,
+      "future_blocks_excluded": 1034,
+      "laws_with_zero_blocks_total": 96,
+      "no_version_blocks_excluded": 0,
+      "non_structural_blocks_excluded": 180,
+      "skipped_blocks_total": 21828,
+      "unrecognized_blocks_excluded": 21648
+    },
+    "blocks": {
+      "active": 282045,
+      "delta_vs_hito4": {
+        "active": -1030,
+        "inactive": 0,
+        "total": -1030
+      },
+      "inactive": 11452,
+      "total": 293497
+    },
+    "duplicates": {
+      "delta_vs_hito4": {
+        "headings_appearances": -42,
+        "headings_unique": -13,
+        "precepts_appearances": 0,
+        "precepts_unique": 0
+      },
+      "headings_appearances": 15018,
+      "headings_unique": 4005,
+      "precepts_appearances": 2614,
+      "precepts_unique": 854,
+      "shifted_positions_note": "En BOE-A-2007-20555 se desplazaron 8 posiciones de bloque al excluirse 8 bloques con vigencia futura."
+    },
+    "fecha_corte": "2026-12-12T21:09:49Z",
+    "laws": {
+      "active": 6865,
+      "by_status": {
+        "anuladas": 16,
+        "derogadas": 1579,
+        "vigencia_agotada": 418,
+        "vigentes": 6865
+      },
+      "download_errors": 0,
+      "inactive": 2013,
+      "missing_analisis": 0,
+      "total": 8878
+    },
+    "layer_a": {
+      "categories": {
+        "external_not_in_corpus": 28584,
+        "inactive_law": 5014,
+        "outgoing_from_inactive_law": 15979,
+        "unresolved_missing_target": 600,
+        "valid_law_target": 23686
+      },
+      "delta_vs_hito4": 0,
+      "total_extracted": 73863
+    },
+    "layer_b": {
+      "categories": {
+        "dangling": 506,
+        "inactive_block": 3490,
+        "inactive_law": 36,
+        "inactive_law_block": 9331,
+        "outgoing_from_inactive_law": 48743,
+        "unresolved_ambiguous": 45151,
+        "unresolved_external": 31637,
+        "valid": 157960
+      },
+      "csv_totals": {
+        "dangling": 506,
+        "inactive": 12857,
+        "unresolved": 76788
+      },
+      "delta_vs_hito4": {
+        "dangling": 0,
+        "dangling_note": "Cambio neto 0: salen 3 citas emitidas desde bloques futuros excluidos y entran 3 citas cuyo destino futuro desapareció de la partición vigente al corte.",
+        "inactive_block": -1,
+        "inactive_csv_total": -2,
+        "inactive_law": 0,
+        "inactive_law_block": -1,
+        "outgoing_from_inactive_law": 0,
+        "total_extracted": -1529,
+        "unresolved_ambiguous": -58,
+        "unresolved_csv_total": -185,
+        "unresolved_external": -127,
+        "valid": -1342
+      },
+      "total_extracted": 296854
+    },
+    "lean_verification": {
+      "axioms_clean_theorems": 2603,
+      "cold_build_jobs": 3567,
+      "delta_vs_hito4": {
+        "obligations_total": -378,
+        "valid": -378
+      },
+      "lean_toolchain": "leanprover/lean4:v4.36.0",
+      "obligations_by_kind": {
+        "dangling": 449,
+        "duplicate": 854,
+        "inactive_block": 2058,
+        "inactive_law": 1427,
+        "inactive_law_block": 3373,
+        "valid": 54523
+      },
+      "obligations_total": 62684,
+      "shards_index": 888,
+      "shards_proofs": 888,
+      "shortcuts": {
+        "axiom": 0,
+        "max_heartbeats_0": 0,
+        "native_decide": 0,
+        "sorry": 0
+      },
+      "theorems_eslaw": 38,
+      "theorems_gen": 2565,
+      "theorems_total": 2603
+    },
+    "scope_note": "Cifras vigentes del corpus endurecido tras descartar en parse_boe.select_version los bloques cuya versión más antigua tiene vigencia posterior a la fecha de corte (2026-12-12T21:09:49Z). Coinciden exactamente con results/counts.json."
   },
   "dev_audit": {
     "dangling": {
@@ -685,6 +811,7 @@
         "vp_oe_pct": 97.8
       }
     },
+    "scope_note": "Los veredictos de la auditoría manual de 240 casos (163 normas distintas) corresponden al lote auditado en Hito 4. Al regenerar la muestra sobre los CSV actuales tras excluir bloques con vigencia futura, 238/240 filas (99,17 %) son idénticas y solo se sustituyen 2 filas (0,83 %), no re-auditadas; véase sampling.holdout.post_hardening_impact.",
     "unresolved": {
       "by_subcategory": {
         "unresolved_ambiguous": {
@@ -794,7 +921,10 @@
         "inactive": 51,
         "unresolved": 50
       },
+      "distinct_laws_on_current_csvs": 175,
       "distinct_laws_total": 171,
+      "population_scope": "population_total (98.857) es la suma del corpus completo pre-limpieza en las 4 categorías auditadas; population_split_total (51.733) es el tamaño de la partición dev en ese mismo corte. Al volver a ejecutar tools/sample_audit.py --split dev sobre los CSV post-limpieza actuales se obtienen 175 normas distintas.",
+      "population_split_total": 51733,
       "population_total": 98857
     },
     "holdout": {
@@ -806,7 +936,56 @@
         "unresolved": 49
       },
       "distinct_laws_total": 163,
-      "population_total": 91192
+      "population_scope": "population_total (91.192) es la suma del corpus completo post-limpieza de Hito 4 en las 4 categorías auditadas; population_split_total (44.486) es el tamaño de la partición holdout auditada en ese corte.",
+      "population_split_total": 44486,
+      "population_total": 91192,
+      "post_hardening_impact": {
+        "current_population_corpus_by_category": {
+          "dangling": 506,
+          "duplicate": 854,
+          "inactive": 12857,
+          "unresolved": 76788
+        },
+        "current_population_corpus_total": 91005,
+        "current_population_split_by_category": {
+          "dangling": 377,
+          "duplicate": 335,
+          "inactive": 6275,
+          "unresolved": 37406
+        },
+        "current_population_split_total": 44393,
+        "distinct_laws_if_resampled_current": 162,
+        "identical_pct": 99.17,
+        "identical_rows": 238,
+        "replaced_rows": [
+          {
+            "added": {
+              "block_id": "a1-11",
+              "boe_id": "BOE-A-2021-21653"
+            },
+            "category": "dangling",
+            "removed": {
+              "block_id": "dd",
+              "boe_id": "BOE-A-2026-24928"
+            }
+          },
+          {
+            "added": {
+              "block_id": "dfcuaa",
+              "boe_id": "BOE-A-2010-11157"
+            },
+            "category": "unresolved",
+            "removed": {
+              "block_id": "a5",
+              "boe_id": "BOE-A-2026-19849"
+            }
+          }
+        ],
+        "replaced_rows_count": 2,
+        "replaced_rows_pct": 0.83,
+        "replaced_rows_reaudited": false,
+        "total_rows": 240
+      }
     },
     "holdout_isolated_until_post_cleanup": true,
     "inactive_law_min_quota": 10,
@@ -826,10 +1005,25 @@
     "per_category": 60,
     "per_law_cap": 3,
     "seed": 20260401,
+    "shared_xml_targets_dev_to_holdout": {
+      "count": 2,
+      "laws": [
+        {
+          "boe_id": "BOE-A-2000-323",
+          "title": "Ley 1/2000, de Enjuiciamiento Civil"
+        },
+        {
+          "boe_id": "BOE-A-2007-7786",
+          "title": "Ley Orgánica 4/2007, de modificación de la LOU"
+        }
+      ],
+      "note": "La partición dev/holdout garantiza intersección 0 por norma origen (source_boe_id/boe_id), pero no aísla destinos XML compartidos: estas 2 normas fueron consultadas como destino citado en casos de dev antes de aparecer como norma origen en holdout."
+    },
     "split_rule": "sha256(f'{split_salt}:{law_key}').digest()[-1] % 2 -> 0: dev, 1: holdout",
     "split_salt": "lean-derecho-espanol/auditoria-precision/v1",
     "tool": "tools/sample_audit.py",
     "total_audited_cases": 480,
+    "wilson_ci_methodology_note": "Los intervalos de confianza binomiales de Wilson al 95 % se reportan bajo la aproximación estándar de muestreo aleatorio simple, mientras que el diseño muestral real es estratificado y con tope de 3 casos por norma (PER_LAW_CAP = 3, muestreo por conglomerados acotado).",
     "wilson_z": 1.959963984540054
   },
   "verified_examples": {
@@ -934,7 +1128,7 @@
         "boe_id": "BOE-A-2014-3376",
         "boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2014-3376",
         "category": "inactive_block",
-        "note": "El artículo 4 del Real Decreto 216/2014 remite al artículo 86 del Real Decreto 1955/2000, marcado como «(Derogado)» desde el 12-02-2026.",
+        "note": "El artículo 4 del Real Decreto 216/2014 remite literalmente al artículo 86.2 del Real Decreto 1955/2000, cuyo bloque contenedor (target_desig_label = «artículo 86») figura como «(Derogado)» desde el 12-02-2026.",
         "split": "holdout",
         "target_boe_id": "BOE-A-2000-24019",
         "target_boe_url": "https://www.boe.es/buscar/act.php?id=BOE-A-2000-24019",

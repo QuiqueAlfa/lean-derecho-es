@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -383,6 +384,48 @@ class VersionSelectionTest(unittest.TestCase):
         self.assertFalse(third["active"])
         self.assertEqual(len(law["_layer_a_raw"]), 1)
         self.assertEqual(law["_layer_a_raw"][0]["target_boe_id"], "BOE-A-1978-31229")
+
+    def test_future_only_block_excluded_while_undated_version_kept(self):
+        blocks = """
+        <bloque id="a1" tipo="precepto" titulo="Artículo 1">
+          <version id_norma="X" fecha_publicacion="20200101" fecha_vigencia="20200102">
+            <p>Artículo 1. Conforme al artículo 2.</p>
+          </version>
+        </bloque>
+        <bloque id="a2" tipo="precepto" titulo="Artículo 2">
+          <version id_norma="X" fecha_publicacion="20200101">
+            <p>Artículo 2. Sin fecha de vigencia explícita.</p>
+          </version>
+        </bloque>
+        <bloque id="a3" tipo="precepto" titulo="Artículo 3">
+          <version id_norma="Y" fecha_publicacion="20261201" fecha_vigencia="20270101">
+            <p>Artículo 3. Remite al artículo 99 de esta ley.</p>
+          </version>
+        </bloque>"""
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = os.path.join(tmp, "src-data")
+            boe_dir = os.path.join(out_dir, "boe")
+            os.makedirs(boe_dir)
+            manifest = {
+                "fecha_corte": "2026-12-12",
+                "laws": [{"boe_id": "BOE-A-2020-00077", "titulo": "Ley 77/2020"}],
+            }
+            with open(
+                os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8", newline="\n"
+            ) as handle:
+                json.dump(manifest, handle, ensure_ascii=False)
+            with gzip.open(os.path.join(boe_dir, "BOE-A-2020-00077.xml.gz"), "wb") as handle:
+                handle.write(_xml(blocks, "Ley 77/2020"))
+            corpus = parse_boe.build_corpus(out_dir)
+
+        law = corpus["laws"][0]
+        self.assertEqual([b["id"] for b in law["blocks"]], ["a1", "a2"])
+        self.assertTrue(all(b["active"] for b in law["blocks"]))
+        self.assertEqual(law["future_blocks_excluded"], 1)
+        self.assertEqual(corpus["stats"]["future_blocks_excluded"], 1)
+        self.assertFalse(any(e["block_id"] == "a3" for e in corpus["layer_b"]["entries"]))
+        self.assertEqual(len(corpus["layer_b"]["entries"]), 1)
+        self.assertEqual(corpus["layer_b"]["entries"][0]["category"], "valid")
 
     def test_inline_spans_and_parenthetical_repeal_blocks(self):
         blocks = (
@@ -832,6 +875,46 @@ class AccountingInvariantTest(unittest.TestCase):
             errors, _ = verify_build.validate_accounting(corpus, summary, proofs_dir)
             self.assertTrue(any("valid" in error for error in errors))
 
+    def test_validate_accounting_rejects_trivial_theorem_and_duplicate_tuple_overwrite(self):
+        corpus = _tiny_corpus()
+        corpus["layer_b"]["entries"].append(
+            {"category": "valid", "source_law": 0, "target_law": 0, "desig": 33}
+        )
+        corpus["layer_b"]["categories"]["valid"] += 1
+        corpus["layer_b"]["total_extracted"] += 1
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = os.path.join(tmp, "src-data")
+            summary = generate_lean.generate_from_corpus(corpus, out_dir, root=tmp)
+            proofs_dir = os.path.join(tmp, "Gen", "Proofs")
+            proof_path = os.path.join(proofs_dir, "Shard_0000.lean")
+            with open(proof_path, "r", encoding="utf-8") as handle:
+                original = handle.read()
+
+            errors, _ = verify_build.validate_accounting(corpus, summary, proofs_dir)
+            self.assertEqual(errors, [])
+
+            trivial = original.replace(
+                "theorem thm_valid_0 : ∀ w ∈ batch_valid_0, ValidRef w.target w.desig :=\n"
+                "  checkValidBatch_sound batch_valid_0 (by decide +kernel)",
+                "theorem thm_valid_0 : True := True.intro",
+            )
+            self.assertNotEqual(trivial, original)
+            with open(proof_path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(trivial)
+            errors, _ = verify_build.validate_accounting(corpus, summary, proofs_dir)
+            self.assertTrue(any("thm_valid_0" in error for error in errors))
+
+            overwritten = original.replace(
+                "    { target := Gen.Index.law_0, desig := 33, chunkIdx := 0, blockIdx := 2 },\n",
+                "    { target := Gen.Index.law_0, desig := 17, chunkIdx := 0, blockIdx := 0 },\n",
+            )
+            self.assertNotEqual(overwritten, original)
+            with open(proof_path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(overwritten)
+            errors, _ = verify_build.validate_accounting(corpus, summary, proofs_dir)
+            self.assertTrue(any("duplicadas" in error for error in errors))
+            self.assertTrue(any("faltan" in error and "valid" in error for error in errors))
+
 
 class VerifyBuildTest(unittest.TestCase):
     def test_strip_lean_comments_prevents_token_merge_and_preserves_lines(self):
@@ -853,6 +936,75 @@ class VerifyBuildTest(unittest.TestCase):
         self.assertIn("EsLaw.not_valid_and_dangling", theorems)
         self.assertIn("EsLaw.checkDuplicateBatch_sound", theorems)
         self.assertFalse(any("nat_beq_eq" in name for name in theorems))
+
+    def test_check_shortcuts_catches_guillemets_skip_kernel_lakefile_and_string_comment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            eslaw_dir = os.path.join(tmp, "EsLaw")
+            os.makedirs(eslaw_dir)
+            with open(
+                os.path.join(eslaw_dir, "Bad.lean"), "w", encoding="utf-8", newline="\n"
+            ) as handle:
+                handle.write(
+                    'set_option «maxHeartbeats» 0\n'
+                    'set_option debug.skipKernelTC true\n'
+                    'set_option «debug».«skipKernelTC» true\n'
+                    'def marker := "/-"\n'
+                    'theorem hidden : True := by sorry\n'
+                )
+            with open(
+                os.path.join(tmp, "lakefile.toml"), "w", encoding="utf-8", newline="\n"
+            ) as handle:
+                handle.write(
+                    'name = "demo"\n'
+                    '[leanOptions]\n'
+                    '"weak.maxHeartbeats" = 0\n'
+                    '"debug.skipKernelTC" = true\n'
+                )
+            errors = verify_build.check_shortcuts(tmp)
+            joined = "\n".join(errors)
+            self.assertIn("«maxHeartbeats»", joined)
+            self.assertIn("debug.skipKernelTC", joined)
+            self.assertIn("«debug».«skipKernelTC»", joined)
+            self.assertIn("sorry", joined)
+            self.assertIn("weak.maxHeartbeats", joined)
+            self.assertIn("lakefile.toml", joined)
+
+    def test_collect_eslaw_theorems_handles_modifiers_and_skips_private(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            eslaw_dir = os.path.join(tmp, "EsLaw")
+            os.makedirs(eslaw_dir)
+            with open(
+                os.path.join(eslaw_dir, "Mods.lean"), "w", encoding="utf-8", newline="\n"
+            ) as handle:
+                handle.write(
+                    "namespace EsLaw\n"
+                    "@[simp] theorem t_simp : True := trivial\n"
+                    "protected theorem t_prot : True := trivial\n"
+                    "@[simp, inline] protected noncomputable theorem t_multi : True := trivial\n"
+                    "private theorem t_priv : True := trivial\n"
+                    "@[simp] private theorem t_attr_priv : True := trivial\n"
+                    "end EsLaw\n"
+                )
+            self.assertEqual(
+                verify_build.collect_eslaw_theorems(tmp),
+                ["EsLaw.t_simp", "EsLaw.t_prot", "EsLaw.t_multi"],
+            )
+
+
+class BenchScaleInvariantTest(unittest.TestCase):
+    def test_theorems_checked_is_zero_when_build_fails(self):
+        import bench_scale  # modulo de Windows: se importa al ejecutar la prueba
+
+        names = ["Gen.thm_valid_0", "Gen.thm_dangling_0"]
+
+        errors, seconds, checked = bench_scale.check_axioms(ROOT, names, build_exit=1)
+        self.assertEqual(checked, 0)
+        self.assertTrue(errors)
+        self.assertEqual(seconds, 0.0)
+
+        with mock.patch.object(bench_scale, "measure_axioms", return_value=([], 1.5)):
+            errors, seconds, checked = bench_scale.check_axioms(ROOT, names, build_exit=0)
+        self.assertEqual((errors, checked), ([], len(names)))
 
 
 if __name__ == "__main__":
