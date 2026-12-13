@@ -302,3 +302,11 @@ python tools/lint_proyecto.py examples/proyecto-defectos-combinados.json --max-i
 ```
 
 Para la instalación de `elan` / Lean `4.36.0` (Windows, Linux y macOS), la descarga completa de las `8.878` normas del BOE, la compilación en frío, la verificación integral (`tools/verify_build.py`) y la comprobación de hashes SHA-256, consulta [`REPRODUCE.md`](REPRODUCE.md).
+
+---
+
+## 8. Licencia y atribución de datos
+
+- **Código fuente (`EsLaw/*`, `tools/*`, `tests/*`, `examples/*`):** publicado bajo [**PolyForm Noncommercial License 1.0.0**](LICENSE). Se permite el estudio, la auditoría pública, la investigación y cualquier uso no comercial; el uso comercial requiere licencia específica del titular.
+- **Documentación y resultados derivados (`README.md`, `VERIFICATION.md`, `REPRODUCE.md`, `results/*`):** publicados bajo [**Creative Commons Atribución-NoComercial 4.0 Internacional (CC BY-NC 4.0)**](https://creativecommons.org/licenses/by-nc/4.0/deed.es).
+- **Fuente oficial y reutilización de datos del BOE:** los textos legislativos y metadatos de origen proceden de la **Agencia Estatal Boletín Oficial del Estado** ([API de Datos Abiertos de Legislación Consolidada](https://www.boe.es/datosabiertos/api/legislacion-consolidada)), reutilizados conforme a sus condiciones generales de reutilización de la información del sector público (Ley 37/2007 y Real Decreto 1495/2011). Este proyecto es independiente y no está afiliado ni avalado por la AEBOE.
