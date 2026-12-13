@@ -31,7 +31,11 @@ def _write_law(boe_dir: str, boe_id: str, titulo: str, blocks: list[dict]) -> No
         version = ET.SubElement(
             elemento,
             "version",
-            {"id_norma": boe_id, "fecha_publicacion": "20200101", "fecha_vigencia": "20200101"},
+            {
+                "id_norma": boe_id,
+                "fecha_publicacion": "20200101",
+                "fecha_vigencia": block.get("vigencia", "20200101"),
+            },
         )
         for text, kind in block.get("paragraphs", []):
             paragraph = ET.SubElement(version, "p", {"class": kind})
@@ -158,6 +162,53 @@ class SampleAuditTest(unittest.TestCase):
             self.assertTrue(
                 any(item["block_id"] == "b1" for item in target["nearby_blocks"])
             )
+
+    def test_unresolved_rows_are_read_from_plain_csv_or_gzip(self):
+        expected = [{"category": "unresolved_external", "source_boe_id": "BOE-A-2020-00001"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            plain = os.path.join(tmp, "unresolved-refs.csv")
+            with open(plain, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write("category,source_boe_id\n")
+                handle.write("unresolved_external,BOE-A-2020-00001\n")
+            self.assertEqual(sample_audit.read_category_rows(tmp, "unresolved"), expected)
+
+            os.remove(plain)
+            with gzip.open(plain + ".gz", "wt", encoding="utf-8", newline="\n") as handle:
+                handle.write("category,source_boe_id\n")
+                handle.write("unresolved_external,BOE-A-2020-00001\n")
+            self.assertEqual(sample_audit.read_category_rows(tmp, "unresolved"), expected)
+
+    def test_build_context_applies_parser_filters_and_version_cutoff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_law(
+                tmp,
+                "BOE-A-2020-00003",
+                "Ley de contexto",
+                [
+                    {"id": "no", "tipo": "precepto", "titulo": "Artículo 9"},
+                    {"id": "firma", "tipo": "firma"},
+                    {"id": "tabla", "tipo": "tabla"},
+                    {
+                        "id": "futuro",
+                        "tipo": "precepto",
+                        "titulo": "Artículo 8",
+                        "vigencia": "20990101",
+                    },
+                    {
+                        "id": "dt",
+                        "tipo": "precepto",
+                        "titulo": "Disposición transitoria",
+                        "paragraphs": [
+                            ("Disposición transitoria primera. Vigencia anterior.", "parrafo")
+                        ],
+                    },
+                ],
+            )
+            context = sample_audit.LawCache(tmp, "20260101").get("BOE-A-2020-00003")
+
+        self.assertEqual([entry["block_id"] for entry in context["entries"]], ["dt"])
+        # El ordinal solo se infiere si _build_context pasa el texto a designation_for_block.
+        self.assertEqual(context["entries"][0]["desig"], codec.encode_desig("transDisp", 1))
 
 
 if __name__ == "__main__":

@@ -259,8 +259,11 @@ def _make_dataset(tmp: str) -> dict:
             "total_catalog_records": 4,
             "duplicates_skipped": 0,
         },
-        "total": 4,
-        "items": [],
+        "total": len(manifest["laws"]),
+        "items": [
+            {"identificador": law["boe_id"], "ambito": {"codigo": "1", "texto": "Estatal"}}
+            for law in manifest["laws"]
+        ],
     }
     with open(os.path.join(src_dir, "catalog-state.json"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(catalog, handle, ensure_ascii=False)
@@ -327,6 +330,11 @@ class ExportResultsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dataset = _make_dataset(tmp)
             out_dir = os.path.join(tmp, "results")
+            os.makedirs(out_dir)
+            with open(
+                os.path.join(out_dir, "audit-summary.json"), "w", encoding="utf-8", newline="\n"
+            ) as handle:
+                handle.write('{"split": "dev"}\n')
             self.assertEqual(_run_quiet(_args(dataset, out_dir)), 0)
 
             with open(os.path.join(out_dir, "counts.json"), encoding="utf-8") as handle:
@@ -424,6 +432,8 @@ class ExportResultsTest(unittest.TestCase):
             self.assertEqual(metadata["fecha_corte"], counts["fecha_corte"])
             self.assertEqual(by_path["results/counts.json"]["format"], "json")
             self.assertEqual(by_path["results/dangling-refs.csv"]["rows"], 1)
+            audit = by_path["results/audit-summary.json"]
+            self.assertEqual((audit["format"], audit["rows"]), ("json", None))
             self.assertEqual(metadata["build_log"]["jobs"], 12)
 
     def test_unresolved_csv_is_gzipped_only_above_threshold(self):
@@ -477,6 +487,35 @@ class ExportResultsTest(unittest.TestCase):
                 else []
             )
             self.assertEqual(leftovers, [])
+
+    def test_incomplete_download_writes_no_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dataset = _make_dataset(tmp)
+            with open(dataset["manifest"], encoding="utf-8") as handle:
+                manifest = json.load(handle)
+            manifest["total_errors"] = 1
+            with open(dataset["manifest"], "w", encoding="utf-8", newline="\n") as handle:
+                json.dump(manifest, handle, ensure_ascii=False)
+
+            out_dir = os.path.join(tmp, "results")
+            self.assertNotEqual(_run_quiet(_args(dataset, out_dir)), 0)
+            self.assertFalse(os.path.exists(out_dir))
+
+    def test_catalog_law_absent_from_manifest_writes_no_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dataset = _make_dataset(tmp)
+            with open(dataset["catalog"], encoding="utf-8") as handle:
+                catalog = json.load(handle)
+            catalog["items"].append(
+                {"identificador": "BOE-A-2020-00099", "ambito": {"codigo": "1"}}
+            )
+            catalog["total"] = len(catalog["items"])
+            with open(dataset["catalog"], "w", encoding="utf-8", newline="\n") as handle:
+                json.dump(catalog, handle, ensure_ascii=False)
+
+            out_dir = os.path.join(tmp, "results")
+            self.assertNotEqual(_run_quiet(_args(dataset, out_dir)), 0)
+            self.assertFalse(os.path.exists(out_dir))
 
     def test_desig_label_enie_toolchain_detection_and_strict_validation(self):
         desig_enie = codec.encode_desig("article", 588, 2, letter=27)

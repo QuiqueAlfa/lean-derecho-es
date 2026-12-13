@@ -16,7 +16,15 @@ import fetch_boe  # noqa: E402
 BOE_ID = "BOE-A-2015-10565"
 
 
-def fixture_xml(*, analisis=True, texto=True, anulacion="N", derogacion="N", agotada="N"):
+def fixture_xml(
+    *,
+    analisis=True,
+    texto=True,
+    anulacion="N",
+    derogacion="N",
+    agotada="N",
+    identificador=BOE_ID,
+):
     analisis_xml = (
         "<analisis><referencias><anteriores/><posteriores/></referencias></analisis>"
         if analisis
@@ -35,7 +43,7 @@ def fixture_xml(*, analisis=True, texto=True, anulacion="N", derogacion="N", ago
   <data>
     <metadatos>
       <fecha_actualizacion>20261119T090452Z</fecha_actualizacion>
-      <identificador>BOE-A-2015-10565</identificador>
+      <identificador>{identificador}</identificador>
       <ambito codigo="1">Estatal</ambito>
       <rango codigo="1300">Ley</rango>
       <titulo>Ley 39/2015, de 1 de octubre, del Procedimiento Administrativo Común.</titulo>
@@ -103,6 +111,29 @@ class CacheAtomicityTest(unittest.TestCase):
 
             self.assertFalse(os.path.exists(fetch_boe.cache_path(tmp, BOE_ID)))
             self.assertEqual(glob.glob(os.path.join(tmp, "**", "*.tmp*"), recursive=True), [])
+
+    def test_download_of_another_norm_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(fetch_boe.ValidationError):
+                fetch_boe.ensure_norm(
+                    BOE_ID, tmp, fetch_fn=lambda _: fixture_xml(identificador="BOE-A-2015-10566")
+                )
+
+            self.assertFalse(os.path.exists(fetch_boe.cache_path(tmp, BOE_ID)))
+            self.assertEqual(glob.glob(os.path.join(tmp, "**", "*.tmp*"), recursive=True), [])
+
+    def test_cached_norm_of_another_norm_is_refetched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fetch_boe.write_cache_atomic(
+                fetch_boe.cache_path(tmp, BOE_ID),
+                fixture_xml(identificador="BOE-A-2015-10566"),
+            )
+
+            result = fetch_boe.ensure_norm(BOE_ID, tmp, fetch_fn=lambda _: fixture_xml())
+
+            self.assertFalse(result.reused)
+            cached = fetch_boe.read_cached_norm(result.path, BOE_ID)
+            self.assertIsNotNone(cached)
 
 
 class MetadataTest(unittest.TestCase):

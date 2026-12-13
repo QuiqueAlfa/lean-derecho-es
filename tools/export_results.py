@@ -160,6 +160,56 @@ def iso_fecha_corte(catalog: dict, manifest: dict, parsed: dict, summary: dict) 
     return ""
 
 
+def catalog_state_ids(catalog: dict) -> list[str]:
+    """Identificadores estatales listados en ``catalog-state.json``."""
+    ids: list[str] = []
+    for item in catalog.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        ambito = item.get("ambito")
+        if isinstance(ambito, dict) and str(ambito.get("codigo", "")).strip() != "1":
+            continue
+        boe_id = str(item.get("identificador") or "").strip()
+        if boe_id:
+            ids.append(boe_id)
+    return ids
+
+
+def check_download_complete(manifest: dict, catalog: dict) -> list[str]:
+    """Exige una descarga completa y coherente antes de publicar artefactos."""
+    errors: list[str] = []
+    total_errors = manifest.get("total_errors", 0)
+    if not isinstance(total_errors, int) or isinstance(total_errors, bool) or total_errors != 0:
+        errors.append(f"manifest: total_errors={total_errors!r}; se exige el entero 0")
+
+    laws = manifest.get("laws")
+    laws = laws if isinstance(laws, list) else []
+    for key in ("total_ok", "total_requested"):
+        value = manifest.get(key)
+        if not isinstance(value, int) or isinstance(value, bool) or value != len(laws):
+            errors.append(
+                f"manifest: {key}={value!r} no coincide con las {len(laws)} normas descargadas"
+            )
+
+    law_ids = {str(law.get("boe_id") or "") for law in laws if isinstance(law, dict)}
+    missing = sorted(set(catalog_state_ids(catalog)) - law_ids)
+    if missing:
+        errors.append(
+            f"catalog_state: {len(missing)} normas estatales sin descargar "
+            f"(por ejemplo {missing[:5]})"
+        )
+    catalog_total = catalog.get("total")
+    if (
+        isinstance(catalog_total, int)
+        and not isinstance(catalog_total, bool)
+        and catalog_total != len(law_ids)
+    ):
+        errors.append(
+            f"catalog_state: total={catalog_total} pero el manifiesto tiene {len(law_ids)} normas"
+        )
+    return errors
+
+
 def _resolve_tool(name: str) -> str | None:
     found = shutil.which(name)
     if found:
@@ -727,6 +777,16 @@ def run_export(args: argparse.Namespace) -> int:
     with open(args.parsed, "r", encoding="utf-8") as handle:
         parsed = json.load(handle)
 
+    download_errors = check_download_complete(manifest, catalog)
+    if download_errors:
+        for error in download_errors:
+            print(f"ERROR: {error}", file=sys.stderr)
+        print(
+            f"EXPORTACION ABORTADA: {len(download_errors)} errores de descarga incompleta",
+            file=sys.stderr,
+        )
+        return 1
+
     verify_data: dict = {}
     if args.verify_json:
         with open(args.verify_json, "r", encoding="utf-8") as handle:
@@ -797,6 +857,16 @@ def run_export(args: argparse.Namespace) -> int:
             os.path.relpath(os.path.abspath(args.bench), args.root), "json", bench_data, None
         )
         artifacts.append(bench_artifact)
+
+    audit_summary = os.path.join(out_dir, "audit-summary.json")
+    if os.path.isfile(audit_summary):
+        with open(audit_summary, "rb") as handle:
+            audit_data = handle.read()
+        artifacts.append(
+            build_artifact(
+                os.path.relpath(os.path.abspath(audit_summary), args.root), "json", audit_data, None
+            )
+        )
 
     bench_environment: dict = {}
     if args.bench and os.path.isfile(args.bench):

@@ -173,6 +173,9 @@ STRATUM_FUNCTIONS = {
 
 def read_category_rows(results_dir: str, category: str) -> list[dict]:
     path = os.path.join(results_dir, CATEGORIES[category]["file"])
+    if path.endswith(".gz") and not os.path.exists(path):
+        # ``export_results`` solo comprime unresolved-refs por encima del umbral.
+        path = path[: -len(".gz")]
     if path.endswith(".gz"):
         with gzip.open(path, "rt", encoding="utf-8", newline="") as handle:
             return list(csv.DictReader(handle))
@@ -409,42 +412,39 @@ class LawCache:
 
         for index, bloque in enumerate(raw_blocks):
             tipo = (bloque.get("tipo") or "").lower()
+            if bloque.get("id") == "no" or tipo in EXCLUDED_TIPOS:
+                continue
+            if tipo not in STRUCTURAL_TIPOS:
+                continue
             titulo = bloque.get("titulo") or ""
-            versions = bloque.findall("version")
-            last_version = versions[-1] if versions else None
+            heading_kind = _context_heading(titulo)
+            if heading_kind is not None:
+                pending_disp = heading_kind
+            chosen = select_version(bloque, self.fecha_corte)
+            if chosen is None:
+                continue
+            text = version_text(chosen)
             entry = {
                 "index": index,
                 "block_id": bloque.get("id") or "",
                 "tipo": tipo,
                 "titulo": titulo,
                 "desig": None,
-                "active": True,
-                "last_version_vigencia": (
-                    (last_version.get("fecha_vigencia") or last_version.get("fecha_publicacion") or "")
-                    if last_version is not None
-                    else ""
-                ),
-                "text": version_text(last_version) if last_version is not None else "",
-                "has_editorial_notes": version_has_notes(last_version),
+                "active": not block_inactive(bloque, chosen, text, self.fecha_corte),
+                "last_version_vigencia": chosen.get("fecha_vigencia")
+                or chosen.get("fecha_publicacion")
+                or "",
+                "text": text,
+                "has_editorial_notes": version_has_notes(chosen),
             }
 
-            chosen = select_version(bloque, self.fecha_corte) if versions else None
-            if chosen is not None:
-                entry["active"] = not block_inactive(
-                    bloque, chosen, version_text(chosen), self.fecha_corte
-                )
-
-            if tipo not in EXCLUDED_TIPOS and tipo in STRUCTURAL_TIPOS:
-                heading_kind = _context_heading(titulo)
-                if heading_kind is not None:
-                    pending_disp = heading_kind
-                else:
-                    designation = designation_for_block(bloque, pending_disp)
-                    if designation is not None:
-                        desig, kind, _suffix, _letter, _sub, from_context = designation
-                        entry["desig"] = desig
-                        if not from_context and kind != 12:
-                            pending_disp = None
+            if heading_kind is None:
+                designation = designation_for_block(bloque, pending_disp, text)
+                if designation is not None:
+                    desig, kind, _suffix, _letter, _sub, from_context = designation
+                    entry["desig"] = desig
+                    if not from_context and kind != 12:
+                        pending_disp = None
 
             entries.append(entry)
             if entry["block_id"]:
@@ -604,6 +604,20 @@ def category_strata(rows: list[dict], category: str) -> dict[str, int]:
     return dict(sorted(collections.Counter(function(row) for row in rows).items()))
 
 
+def results_fecha_corte(results_dir: str) -> str:
+    """Fecha de corte compacta publicada en ``results/`` cuando el manifiesto no la trae."""
+    for name in ("metadata.json", "counts.json"):
+        path = os.path.join(results_dir, name)
+        if not os.path.isfile(path):
+            continue
+        with open(path, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+        fecha = compact_date(str(payload.get("fecha_corte") or ""))
+        if fecha:
+            return fecha
+    return ""
+
+
 def build_audit(
     results_dir: str,
     boe_dir: str,
@@ -615,7 +629,9 @@ def build_audit(
 ) -> dict:
     with open(manifest_path, "r", encoding="utf-8") as handle:
         manifest = json.load(handle)
-    fecha_corte = compact_date(manifest.get("fecha_corte") or "")
+    fecha_corte = compact_date(manifest.get("fecha_corte") or "") or results_fecha_corte(
+        results_dir
+    )
     cache = LawCache(boe_dir, fecha_corte)
 
     result_manifest = {

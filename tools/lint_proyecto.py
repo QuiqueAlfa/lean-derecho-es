@@ -366,6 +366,180 @@ class CorpusIndex:
         return int(law.get("block_count", len(law.get("blocks", []))))
 
 
+class _LawState:
+    """Estado mutable acumulado de una norma durante la validacion secuencial.
+
+    Mantiene la particion por chunks en correspondencia exacta 1 a 1 con las
+    transformaciones Lean (``applyRepealLaw``, ``applyRepealPrecept``,
+    ``applyRenumberPrecept`` y ``applyAddPrecept``) para que las coordenadas
+    ``(chunk_idx, block_idx)`` coincidan con ``post_law_<law_id>``.
+    """
+
+    def __init__(self, law: dict[str, Any]) -> None:
+        self.law_id: int = law["law_id"]
+        self.boe_id: str = law["boe_id"]
+        self.original_status: str = str(law.get("status") or "")
+        self.status: str = self.original_status
+        self.repealed_by_action: int | None = None
+
+        blocks = law.get("blocks", [])
+        self.chunks: list[list[dict[str, Any]]] = []
+        for start in range(0, len(blocks), generate_lean.CHUNK_SIZE):
+            chunk: list[dict[str, Any]] = []
+            for offset, block in enumerate(blocks[start:start + generate_lean.CHUNK_SIZE]):
+                chunk.append(
+                    {
+                        "desig": block["desig"],
+                        "active": bool(block["active"]),
+                        "id": str(block.get("id") or ""),
+                        "original_index": start + offset,
+                    }
+                )
+            self.chunks.append(chunk)
+        if not self.chunks:
+            self.chunks = [[]]
+
+        self.transforms: list[dict[str, Any]] = []
+        self.active_source_action: dict[int, tuple[int, str]] = {}
+        self.removed_by_action: dict[int, tuple[int, str, int | None]] = {}
+        self.repealed_original_block_ids: set[str] = set()
+        self.repealed_original_desigs: set[int] = set()
+
+    def positions(self, desig: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        active: list[dict[str, Any]] = []
+        inactive: list[dict[str, Any]] = []
+        for chunk_idx, chunk in enumerate(self.chunks):
+            for block_idx, block in enumerate(chunk):
+                if block["desig"] == desig:
+                    pos = {
+                        "chunk": chunk_idx,
+                        "block": block_idx,
+                        "active": block["active"],
+                        "id": block["id"],
+                        "original_index": block["original_index"],
+                    }
+                    if block["active"]:
+                        active.append(pos)
+                    else:
+                        inactive.append(pos)
+        return active, inactive
+
+    def first_block_position(self, desig: int) -> tuple[int, int] | None:
+        for chunk_idx, chunk in enumerate(self.chunks):
+            for block_idx, block in enumerate(chunk):
+                if block["desig"] == desig:
+                    return chunk_idx, block_idx
+        return None
+
+    def block_count(self) -> int:
+        return sum(len(chunk) for chunk in self.chunks)
+
+    def build_blocks_index(
+        self,
+    ) -> tuple[dict[int, list[dict[str, Any]]], tuple[int, int] | None, set[tuple[int, int]]]:
+        positions_map: dict[int, list[dict[str, Any]]] = {}
+        article_numbers: list[int] = []
+        variants: set[tuple[int, int]] = set()
+        flat_index = 0
+        for chunk_idx, chunk in enumerate(self.chunks):
+            for block_idx, block in enumerate(chunk):
+                desig = block["desig"]
+                positions_map.setdefault(desig, []).append(
+                    {
+                        "index": flat_index,
+                        "chunk": chunk_idx,
+                        "block": block_idx,
+                        "active": block["active"],
+                        "id": block["id"],
+                        "titulo": "",
+                    }
+                )
+                flat_index += 1
+                if codec.desig_kind(desig) == 1:
+                    fields = codec.desig_to_dict(desig)
+                    article_numbers.append(fields["num"])
+                    if fields["letter"] > 0 or fields["sub"] > 0:
+                        variants.add((fields["num"], fields["suffix"]))
+        article_range = (min(article_numbers), max(article_numbers)) if article_numbers else None
+        return positions_map, article_range, variants
+
+    def apply_repeal_law(self, action_index: int) -> None:
+        self.status = "repealed"
+        self.repealed_by_action = action_index
+        self.transforms.append(
+            {
+                "action_index": action_index,
+                "kind": "repeal_law",
+                "law_id": self.law_id,
+                "desig": None,
+                "new_desig": None,
+            }
+        )
+
+    def apply_repeal_precept(self, action_index: int, desig: int) -> None:
+        for chunk in self.chunks:
+            for block in chunk:
+                if block["desig"] == desig and block["active"]:
+                    block["active"] = False
+                    if block["id"]:
+                        self.repealed_original_block_ids.add(block["id"])
+                    if block["original_index"] is not None:
+                        self.repealed_original_desigs.add(desig)
+        self.active_source_action.pop(desig, None)
+        self.removed_by_action[desig] = (action_index, "repeal", None)
+        self.transforms.append(
+            {
+                "action_index": action_index,
+                "kind": "repeal_precept",
+                "law_id": self.law_id,
+                "desig": desig,
+                "new_desig": None,
+            }
+        )
+
+    def apply_renumber_precept(self, action_index: int, old_desig: int, new_desig: int) -> None:
+        for chunk in self.chunks:
+            for block in chunk:
+                if block["desig"] == old_desig and block["active"]:
+                    block["desig"] = new_desig
+        self.active_source_action.pop(old_desig, None)
+        self.removed_by_action[old_desig] = (action_index, "renumber", new_desig)
+        self.removed_by_action.pop(new_desig, None)
+        self.active_source_action[new_desig] = (action_index, "renumber")
+        self.transforms.append(
+            {
+                "action_index": action_index,
+                "kind": "renumber_precept",
+                "law_id": self.law_id,
+                "desig": old_desig,
+                "new_desig": new_desig,
+            }
+        )
+
+    def apply_add_precept(self, action_index: int, desig: int) -> None:
+        self.chunks.append(
+            [
+                {
+                    "desig": desig,
+                    "active": True,
+                    "id": "",
+                    "original_index": None,
+                }
+            ]
+        )
+        self.removed_by_action.pop(desig, None)
+        self.active_source_action[desig] = (action_index, "add")
+        self.transforms.append(
+            {
+                "action_index": action_index,
+                "kind": "add_precept",
+                "law_id": self.law_id,
+                "desig": desig,
+                "new_desig": None,
+            }
+        )
+
+
 def _empty_reverse_impact() -> dict[str, Any]:
     return {
         "total_affected_refs": 0,
@@ -381,18 +555,52 @@ def _empty_reverse_impact() -> dict[str, Any]:
     }
 
 
+def _block_titulo_desig(titulo: str) -> int | None:
+    cleaned = re.sub(r"\s+", " ", (titulo or "").strip())
+    if not cleaned:
+        return None
+    parsed = codec.designation_from_title(cleaned)
+    if parsed is None:
+        return None
+    kind, num, suffix, letter, sub = parsed
+    if not codec.valid_desig_fields(kind, num, suffix, sub=sub, letter=letter):
+        return None
+    return codec.encode_desig(kind, num, suffix, sub=sub, letter=letter)
+
+
 def _collect_reverse_impacts(
     index: CorpusIndex,
-    precept_targets: set[tuple[int, int]],
-    law_targets: set[int],
-) -> tuple[dict[tuple[int, int], list[dict[str, Any]]], dict[int, list[dict[str, Any]]], dict[int, list[dict[str, Any]]]]:
-    """Recorre Capa B (y Capa A si hay derogacion total) una sola vez para calcular impactos."""
-    by_precept: dict[tuple[int, int], list[dict[str, Any]]] = {key: [] for key in precept_targets}
-    by_law_b: dict[int, list[dict[str, Any]]] = {law_id: [] for law_id in law_targets}
-    by_law_a: dict[int, list[dict[str, Any]]] = {law_id: [] for law_id in law_targets}
+    precept_action_map: dict[tuple[int, int], list[int]],
+    law_action_map: dict[int, list[int]],
+    repealed_laws: set[int],
+    repealed_blocks_by_law: dict[int, set[str]],
+    repealed_desigs_by_law: dict[int, set[int]],
+) -> tuple[
+    dict[int, list[dict[str, Any]]],
+    dict[int, list[dict[str, Any]]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+]:
+    """Calcula impacto inverso deduplicado excluyendo citas salientes de bloques/normas derogados.
 
-    if precept_targets or law_targets:
-        needed_laws = law_targets | {law_id for law_id, _ in precept_targets}
+    Cada cita entrante unica del corpus se contabiliza una sola vez, atribuida a
+    la accion mas especifica (precepto frente a norma completa; menor indice en
+    caso de empate) y registrando en ``affected_by_actions`` todas las acciones
+    que la rompen.
+    """
+    all_action_indices: set[int] = set()
+    for acts in precept_action_map.values():
+        all_action_indices.update(acts)
+    for acts in law_action_map.values():
+        all_action_indices.update(acts)
+
+    by_action_b: dict[int, list[dict[str, Any]]] = {idx: [] for idx in all_action_indices}
+    by_action_a: dict[int, list[dict[str, Any]]] = {idx: [] for idx in all_action_indices}
+    all_b_refs: list[dict[str, Any]] = []
+    all_a_refs: list[dict[str, Any]] = []
+
+    if precept_action_map or law_action_map:
+        needed_laws = set(law_action_map.keys()) | {law_id for law_id, _ in precept_action_map}
         laws_by_id = index.laws_by_id
         for entry in index.corpus.get("layer_b", {}).get("entries", []):
             if entry.get("category") != "valid":
@@ -404,58 +612,81 @@ def _collect_reverse_impacts(
             source = laws_by_id.get(source_law)
             if not source or source.get("status") != "active":
                 continue
-            desig = int(entry.get("desig") or 0)
-            key = (target_law, desig)
-            match_precept = key in by_precept
-            match_law = target_law in by_law_b
-            if not match_precept and not match_law:
+            if source_law in repealed_laws:
                 continue
-            source_boe_id = source.get("boe_id", "")
             source_block_id = str(entry.get("block_id") or "")
+            if source_law in repealed_blocks_by_law or source_law in repealed_desigs_by_law:
+                if source_block_id:
+                    if source_block_id in repealed_blocks_by_law.get(source_law, set()):
+                        continue
+                else:
+                    src_desig = _block_titulo_desig(str(entry.get("block_titulo") or ""))
+                    if src_desig is not None and src_desig in repealed_desigs_by_law.get(source_law, set()):
+                        continue
+            desig = int(entry.get("desig") or 0)
+            precept_acts = precept_action_map.get((target_law, desig), [])
+            law_acts = law_action_map.get(target_law, [])
+            if not precept_acts and not law_acts:
+                continue
+            affected_by = sorted(set(precept_acts) | set(law_acts))
+            primary_action = precept_acts[0] if precept_acts else law_acts[0]
+            source_boe_id = source.get("boe_id", "")
+            target = laws_by_id.get(target_law)
+            target_boe_id = target.get("boe_id", "") if target else ""
             ref = {
                 "source_boe_id": source_boe_id,
                 "source_titulo": source.get("titulo", ""),
                 "source_block_id": source_block_id,
                 "source_block_titulo": str(entry.get("block_titulo") or ""),
+                "target_boe_id": target_boe_id,
+                "target_desig": desig,
+                "target_desig_label": export_results.desig_label(desig),
                 "citation_text": str(entry.get("text") or ""),
                 "boe_url": boe_block_url(source_boe_id, source_block_id),
                 "is_self_reference": bool(source_law == target_law),
+                "primary_action_index": primary_action,
+                "affected_by_actions": affected_by,
             }
-            if match_precept:
-                by_precept[key].append(ref)
-            if match_law:
-                law_ref = dict(ref)
-                law_ref["target_desig"] = desig
-                law_ref["target_desig_label"] = export_results.desig_label(desig)
-                by_law_b[target_law].append(law_ref)
+            by_action_b[primary_action].append(ref)
+            all_b_refs.append(ref)
 
-    if law_targets:
+    if law_action_map:
         laws_by_id = index.laws_by_id
         for entry in index.corpus.get("layer_a", {}).get("entries", []):
             if entry.get("category") != "valid_law_target":
                 continue
             target_law = entry.get("target_law")
-            if target_law not in by_law_a:
+            law_acts = law_action_map.get(target_law)
+            if not law_acts:
                 continue
             source_law = entry.get("source_law")
             source = laws_by_id.get(source_law)
             if not source or source.get("status") != "active":
                 continue
+            if source_law in repealed_laws:
+                continue
+            affected_by = sorted(set(law_acts))
+            primary_action = law_acts[0]
             source_boe_id = source.get("boe_id", "")
-            by_law_a[target_law].append(
-                {
-                    "source_boe_id": source_boe_id,
-                    "source_titulo": source.get("titulo", ""),
-                    "direction": str(entry.get("direction") or ""),
-                    "relation_code": str(entry.get("relation_code") or ""),
-                    "relation": str(entry.get("relation") or ""),
-                    "citation_text": str(entry.get("text") or ""),
-                    "boe_url": export_results.boe_url(source_boe_id),
-                    "is_self_reference": bool(source_law == target_law),
-                }
-            )
+            target = laws_by_id.get(target_law)
+            target_boe_id = target.get("boe_id", "") if target else ""
+            rel = {
+                "source_boe_id": source_boe_id,
+                "source_titulo": source.get("titulo", ""),
+                "target_boe_id": target_boe_id,
+                "direction": str(entry.get("direction") or ""),
+                "relation_code": str(entry.get("relation_code") or ""),
+                "relation": str(entry.get("relation") or ""),
+                "citation_text": str(entry.get("text") or ""),
+                "boe_url": export_results.boe_url(source_boe_id),
+                "is_self_reference": bool(source_law == target_law),
+                "primary_action_index": primary_action,
+                "affected_by_actions": affected_by,
+            }
+            by_action_a[primary_action].append(rel)
+            all_a_refs.append(rel)
 
-    return by_precept, by_law_b, by_law_a
+    return by_action_b, by_action_a, all_b_refs, all_a_refs
 
 
 def _summarize_reverse_impact(
@@ -505,61 +736,76 @@ def _summarize_reverse_impact(
     }
 
 
-def _match_added_in_proposal(
-    citation: dict[str, Any],
-    added_by_law: dict[int, set[int]],
-) -> int | None:
-    """Devuelve la ``DesigCode`` añadida en la propuesta si coincide con ``citation``."""
-    target_law = citation.get("target_law")
-    if target_law is None:
-        return None
-    added = added_by_law.get(target_law)
-    if not added:
-        return None
-    desig = citation["desig"]
-    if desig in added:
-        return desig
-    if citation.get("kind") == "article":
-        num = citation["num"]
-        suffix = citation["suffix"]
-        cited_sub = citation.get("cited_sub", 0)
-        cited_letter = citation.get("cited_letter", 0)
-        candidates: list[tuple[int, int]] = []
-        if cited_sub > 0 and cited_letter > 0:
-            candidates.append((cited_sub, cited_letter))
-        if cited_sub > 0:
-            candidates.append((cited_sub, 0))
-        if cited_letter > 0:
-            candidates.append((0, cited_letter))
-        candidates.append((0, 0))
-        for sub, letter in candidates:
-            if not codec.valid_desig_fields("article", num, suffix, sub=sub, letter=letter):
-                continue
-            cand = codec.encode_desig("article", num, suffix, sub=sub, letter=letter)
-            if cand in added:
-                return cand
-    return None
+def _build_post_classification_context(
+    index: CorpusIndex,
+    modified_states: dict[int, _LawState],
+) -> dict[str, Any]:
+    """Construye los mapas post-reforma para clasificar citas nuevas sin mutar ``index``."""
+    synthetic_source_id = -1
+    synthetic_source = {
+        "law_id": synthetic_source_id,
+        "boe_id": "",
+        "titulo": "",
+        "status": "active",
+        "blocks": [],
+    }
+    base_laws = dict(index.laws_by_id)
+    base_laws[synthetic_source_id] = synthetic_source
+
+    post_laws = dict(index.laws_by_id)
+    post_laws[synthetic_source_id] = synthetic_source
+    post_blocks_by_law = dict(index.blocks_by_law)
+    post_article_ranges = dict(index.article_ranges)
+    post_variant_articles = dict(index.variant_articles)
+
+    for law_id, state in modified_states.items():
+        law_override = dict(index.laws_by_id[law_id])
+        law_override["status"] = state.status
+        post_laws[law_id] = law_override
+        blocks_map, art_range, variants = state.build_blocks_index()
+        post_blocks_by_law[law_id] = blocks_map
+        if art_range is not None:
+            post_article_ranges[law_id] = art_range
+        else:
+            post_article_ranges.pop(law_id, None)
+        post_variant_articles[law_id] = variants
+
+    return {
+        "synthetic_source_id": synthetic_source_id,
+        "base_laws": base_laws,
+        "post_laws": post_laws,
+        "post_blocks_by_law": post_blocks_by_law,
+        "post_article_ranges": post_article_ranges,
+        "post_variant_articles": post_variant_articles,
+        "modified_states": modified_states,
+    }
 
 
 def _analyze_proposed_text(
     index: CorpusIndex,
     action: dict[str, Any],
     target_law: dict[str, Any] | None,
-    added_by_law: dict[int, set[int]],
-    removed_precepts: set[tuple[int, int]],
-    repealed_laws: set[int],
+    post_ctx: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """Extrae y clasifica las citas del ``text`` propuesto reutilizando ``parse_boe``."""
+    """Extrae y clasifica las citas del ``text`` propuesto sobre el estado post-reforma."""
     text = action.get("text") or ""
     if not text.strip():
         return []
 
-    synthetic_source_id = -1
+    synthetic_source_id: int = post_ctx["synthetic_source_id"]
+    base_laws: dict[int, dict[str, Any]] = post_ctx["base_laws"]
+    post_laws: dict[int, dict[str, Any]] = post_ctx["post_laws"]
+    post_blocks_by_law: dict[int, dict[int, list[dict[str, Any]]]] = post_ctx["post_blocks_by_law"]
+    post_article_ranges: dict[int, tuple[int, int]] = post_ctx["post_article_ranges"]
+    post_variant_articles: dict[int, set[tuple[int, int]]] = post_ctx["post_variant_articles"]
+    modified_states: dict[int, _LawState] = post_ctx["modified_states"]
+
     if target_law is not None:
         source_law_id = target_law["law_id"]
         source_title = target_law.get("titulo") or ""
-        own_desigs = set(index.blocks_by_law.get(source_law_id, {}).keys()) | added_by_law.get(
-            source_law_id, set()
+        own_desigs = (
+            set(index.blocks_by_law.get(source_law_id, {}).keys())
+            | set(post_blocks_by_law.get(source_law_id, {}).keys())
         )
         own_desig = action["new_desig"] if action["action"] == "renumber" else action["desig"]
         prev_desig: int | None = None
@@ -592,22 +838,6 @@ def _analyze_proposed_text(
         own_desigs=own_desigs,
     )
 
-    # Clasificar siempre tratando la norma origen como activa para no silenciar citas
-    # como outgoing_from_inactive_law si la accion apunta a una norma inactiva o nueva.
-    laws_for_classify: dict[int, dict[str, Any]] = dict(index.laws_by_id)
-    if source_law_id == synthetic_source_id:
-        laws_for_classify[synthetic_source_id] = {
-            "law_id": synthetic_source_id,
-            "boe_id": action["target_boe_id"],
-            "titulo": "",
-            "status": "active",
-            "blocks": [],
-        }
-    elif laws_for_classify[source_law_id]["status"] != "active":
-        override = dict(laws_for_classify[source_law_id])
-        override["status"] = "active"
-        laws_for_classify[source_law_id] = override
-
     results: list[dict[str, Any]] = []
     for citation in raw_citations:
         if citation.get("target_law") == synthetic_source_id:
@@ -615,65 +845,117 @@ def _analyze_proposed_text(
             citation["target_law"] = None
             citation["resolution"] = "ambiguous"
             citation.pop("_prior_non_internal", None)
-        else:
-            parse_boe._align_citation_to_target_blocks(
-                citation, index.blocks_by_law, index.article_ranges
-            )
 
+        # 1. Clasificacion sobre el corpus base (referencia informativa), siempre con origen activo.
+        base_cit = dict(citation)
+        base_cit["source_law"] = synthetic_source_id
+        if base_cit.get("target_law") is not None:
+            parse_boe._align_citation_to_target_blocks(
+                base_cit, index.blocks_by_law, index.article_ranges
+            )
         corpus_category = parse_boe._classify_layer_b(
-            citation,
-            laws_for_classify,
+            base_cit,
+            base_laws,
             index.blocks_by_law,
             index.article_ranges,
             index.variant_articles,
             index.ranged_article_spans,
         )
-        citation.pop("raw_dotted", None)
-        citation.pop("_prior_non_internal", None)
 
-        category = corpus_category
+        # 2. Clasificacion autoritativa sobre el estado post-reforma acumulado.
+        post_cit = dict(citation)
+        post_cit["source_law"] = synthetic_source_id
+        if post_cit.get("target_law") is not None:
+            parse_boe._align_citation_to_target_blocks(
+                post_cit, post_blocks_by_law, post_article_ranges
+            )
+        category = parse_boe._classify_layer_b(
+            post_cit,
+            post_laws,
+            post_blocks_by_law,
+            post_article_ranges,
+            post_variant_articles,
+            index.ranged_article_spans,
+        )
+        post_cit.pop("raw_dotted", None)
+        post_cit.pop("_prior_non_internal", None)
+
+        target_law_id = post_cit.get("target_law")
+        desig = int(post_cit.get("desig") or 0)
+        state = modified_states.get(target_law_id) if target_law_id is not None else None
+
+        # Si la cita apuntaba a un precepto eliminado/renumerado por esta misma propuesta
+        # pero fuera del rango actualizado o de tipo no-articulo con resolucion implicita,
+        # clasificar con precision sobre el estado post-reforma en lugar de dejarla ambigua.
+        if (
+            state is not None
+            and category == "unresolved_ambiguous"
+            and post_cit.get("resolution") in {"resolved", "internal"}
+            and desig in state.removed_by_action
+        ):
+            if state.status != "active":
+                category = (
+                    "inactive_law_block"
+                    if state.first_block_position(desig) is not None
+                    else "inactive_law"
+                )
+            else:
+                active_p, inactive_p = state.positions(desig)
+                if inactive_p and not active_p:
+                    category = "inactive_block"
+                elif not active_p:
+                    category = "dangling"
+
         resolved_via_proposal = False
-        if corpus_category in {"dangling", "inactive_block", "unresolved_ambiguous"}:
-            matched_added = _match_added_in_proposal(citation, added_by_law)
-            if matched_added is not None:
-                citation["desig"] = matched_added
-                category = "valid"
-                resolved_via_proposal = True
+        affected_by_proposal = False
+        invalidated_by_action_index: int | None = None
+        invalidated_by_action_reason = ""
 
-        target_law_id = citation.get("target_law")
+        if state is not None:
+            if category == "valid" and desig in state.active_source_action:
+                resolved_via_proposal = True
+            elif category in {"inactive_law", "inactive_law_block"} and state.repealed_by_action is not None:
+                affected_by_proposal = True
+                invalidated_by_action_index = state.repealed_by_action
+                invalidated_by_action_reason = (
+                    f"derogación total de la norma (acción #{state.repealed_by_action + 1})"
+                )
+            elif category in {"inactive_block", "dangling"} and desig in state.removed_by_action:
+                act_idx, act_kind, rem_new_desig = state.removed_by_action[desig]
+                affected_by_proposal = True
+                invalidated_by_action_index = act_idx
+                if act_kind == "repeal":
+                    invalidated_by_action_reason = (
+                        f"derogación del precepto (acción #{act_idx + 1})"
+                    )
+                else:
+                    new_lbl = export_results.desig_label(rem_new_desig) if rem_new_desig else ""
+                    invalidated_by_action_reason = (
+                        f"renumeración del precepto a {new_lbl} (acción #{act_idx + 1})"
+                    )
+
         resolved_target = index.laws_by_id.get(target_law_id) if target_law_id is not None else None
         target_boe_id = resolved_target["boe_id"] if resolved_target else ""
         target_titulo = resolved_target.get("titulo", "") if resolved_target else ""
-        desig = int(citation.get("desig") or 0)
-
-        affected_by_proposal = False
-        if (
-            target_law_id is not None
-            and category == "valid"
-            and not resolved_via_proposal
-            and (
-                target_law_id in repealed_laws
-                or (target_law_id, desig) in removed_precepts
-            )
-        ):
-            affected_by_proposal = True
 
         if category in TEXT_CITATION_ERROR_CATEGORIES:
             severity = "error"
-        elif category in TEXT_CITATION_WARNING_CATEGORIES or affected_by_proposal:
+        elif category in TEXT_CITATION_WARNING_CATEGORIES:
             severity = "warning"
         else:
             severity = "ok"
 
         results.append(
             {
-                "text": str(citation.get("text") or ""),
+                "text": str(post_cit.get("text") or ""),
                 "category": category,
                 "corpus_category": corpus_category,
                 "severity": severity,
-                "resolution": str(citation.get("resolution") or ""),
+                "resolution": str(post_cit.get("resolution") or ""),
                 "resolved_via_proposal": resolved_via_proposal,
                 "affected_by_proposal_removal": affected_by_proposal,
+                "invalidated_by_action_index": invalidated_by_action_index,
+                "invalidated_by_action_reason": invalidated_by_action_reason,
                 "target_law_id": target_law_id,
                 "target_boe_id": target_boe_id,
                 "target_titulo": target_titulo,
@@ -695,64 +977,52 @@ def _active_and_inactive_positions(
     return active, inactive
 
 
+def _format_prior_removal_note(
+    state: _LawState, desig: int
+) -> str:
+    info = state.removed_by_action.get(desig)
+    if info is None:
+        return ""
+    act_idx, act_kind, new_desig = info
+    if act_kind == "repeal":
+        return f" (derogado previamente en la acción #{act_idx + 1} de esta propuesta)"
+    new_lbl = export_results.desig_label(new_desig) if new_desig is not None else ""
+    return f" (renumerado previamente a {new_lbl} en la acción #{act_idx + 1} de esta propuesta)"
+
+
+def _format_prior_occupation_note(
+    state: _LawState, desig: int
+) -> str:
+    info = state.active_source_action.get(desig)
+    if info is None:
+        return ""
+    act_idx, act_kind = info
+    verb = "añadido" if act_kind == "add" else "ocupado mediante renumeración"
+    return f" ({verb} previamente en la acción #{act_idx + 1} de esta propuesta)"
+
+
 def analyze_proposal(proposal: dict[str, Any], index: CorpusIndex) -> dict[str, Any]:
-    """Ejecuta el analisis estructural completo en memoria (sin invocar a Lean)."""
+    """Ejecuta el analisis estructural secuencial completo en memoria (sin invocar a Lean)."""
     normalized = validate_proposal(proposal)
     actions = normalized["actions"]
 
-    # Primera pasada: identificar preceptos añadidos y suprimidos/renumerados validamente
-    # dentro de la misma propuesta, asi como los objetivos de impacto inverso.
-    added_by_law: dict[int, set[int]] = {}
-    removed_precepts: set[tuple[int, int]] = set()
-    repealed_laws: set[int] = set()
-    precept_impact_targets: set[tuple[int, int]] = set()
-    law_impact_targets: set[int] = set()
-
-    for action in actions:
-        target_law = index.laws_by_boe.get(action["target_boe_id"])
-        if target_law is None or target_law.get("status") != "active":
-            continue
-        law_id = target_law["law_id"]
-        kind = action["action"]
-        desig = action["desig"]
-        new_desig = action["new_desig"]
-        if kind == "add" and desig is not None:
-            active, _ = _active_and_inactive_positions(index, law_id, desig)
-            if not active:
-                added_by_law.setdefault(law_id, set()).add(desig)
-        elif kind == "repeal":
-            if desig is None:
-                law_impact_targets.add(law_id)
-                repealed_laws.add(law_id)
-            else:
-                active, _ = _active_and_inactive_positions(index, law_id, desig)
-                if active:
-                    precept_impact_targets.add((law_id, desig))
-                    removed_precepts.add((law_id, desig))
-        elif kind == "renumber" and desig is not None and new_desig is not None and desig != new_desig:
-            active_old, _ = _active_and_inactive_positions(index, law_id, desig)
-            active_new, _ = _active_and_inactive_positions(index, law_id, new_desig)
-            if active_old:
-                precept_impact_targets.add((law_id, desig))
-                removed_precepts.add((law_id, desig))
-            if not active_new:
-                added_by_law.setdefault(law_id, set()).add(new_desig)
-
-    by_precept_impact, by_law_b_impact, by_law_a_impact = _collect_reverse_impacts(
-        index, precept_impact_targets, law_impact_targets
-    )
-
-    action_reports: list[dict[str, Any]] = []
+    law_states: dict[int, _LawState] = {}
+    precept_action_map: dict[tuple[int, int], list[int]] = {}
+    law_action_map: dict[int, list[int]] = {}
+    impact_action_indices: set[int] = set()
     post_reform_specs: list[dict[str, Any]] = []
+    action_records: list[dict[str, Any]] = []
 
+    # Primera pasada secuencial: validar cada accion contra el estado acumulado.
+    # Solo las acciones sin errores mutan el estado acumulado (invariante de no contaminacion).
     for action in actions:
+        act_idx = action["index"]
         kind = action["action"]
         boe_id = action["target_boe_id"]
         desig = action["desig"]
         new_desig = action["new_desig"]
         target_law = index.laws_by_boe.get(boe_id)
         issues: list[dict[str, str]] = []
-        reverse_impact: dict[str, Any] | None = None
 
         if kind == "renumber" and desig is not None and new_desig is not None and desig == new_desig:
             issues.append(
@@ -766,6 +1036,7 @@ def analyze_proposal(proposal: dict[str, Any], index: CorpusIndex) -> dict[str, 
                 }
             )
 
+        state: _LawState | None = None
         if target_law is None:
             issues.append(
                 {
@@ -776,114 +1047,100 @@ def analyze_proposal(proposal: dict[str, Any], index: CorpusIndex) -> dict[str, 
             )
         else:
             law_id = target_law["law_id"]
-            status = target_law.get("status", "")
-            if status != "active":
-                status_es = STATUS_LABELS_ES.get(status, status)
-                issues.append(
-                    {
-                        "severity": "error",
-                        "code": "target_law_inactive",
-                        "message": (
-                            f"La norma destino {boe_id} no está vigente (estado actual: {status_es})."
-                        ),
-                    }
-                )
+            if law_id not in law_states:
+                law_states[law_id] = _LawState(target_law)
+            state = law_states[law_id]
+
+            if state.status != "active":
+                if state.repealed_by_action is not None:
+                    issues.append(
+                        {
+                            "severity": "error",
+                            "code": "target_law_inactive",
+                            "message": (
+                                f"La norma destino {boe_id} fue derogada totalmente en la acción "
+                                f"#{state.repealed_by_action + 1} de esta propuesta."
+                            ),
+                        }
+                    )
+                else:
+                    status_es = STATUS_LABELS_ES.get(state.status, state.status)
+                    issues.append(
+                        {
+                            "severity": "error",
+                            "code": "target_law_inactive",
+                            "message": (
+                                f"La norma destino {boe_id} no está vigente (estado actual: {status_es})."
+                            ),
+                        }
+                    )
             else:
                 if kind == "modify":
                     assert desig is not None
-                    active, inactive = _active_and_inactive_positions(index, law_id, desig)
+                    active, inactive = state.positions(desig)
                     if not active and not inactive:
+                        note = _format_prior_removal_note(state, desig)
                         issues.append(
                             {
                                 "severity": "error",
                                 "code": "target_precept_missing",
                                 "message": (
-                                    f"El precepto {export_results.desig_label(desig)} no existe en {boe_id}."
+                                    f"El precepto {export_results.desig_label(desig)} no existe en {boe_id}{note}."
                                 ),
                             }
                         )
                     elif not active:
+                        note = _format_prior_removal_note(state, desig)
                         issues.append(
                             {
                                 "severity": "error",
                                 "code": "target_precept_inactive",
                                 "message": (
                                     f"El precepto {export_results.desig_label(desig)} en {boe_id} "
-                                    "ya está derogado o sin contenido."
+                                    f"ya está derogado o sin contenido{note}."
                                 ),
                             }
                         )
 
                 elif kind == "repeal":
-                    if desig is None:
-                        reverse_impact = _summarize_reverse_impact(
-                            by_law_b_impact.get(law_id, []),
-                            by_law_a_impact.get(law_id, []),
-                        )
-                        post_reform_specs.append(
-                            {
-                                "action_index": action["index"],
-                                "kind": "repeal_law",
-                                "law_id": law_id,
-                                "desig": None,
-                                "new_desig": None,
-                                "has_reverse_impact": (
-                                    reverse_impact["total_affected_refs"] > 0
-                                    or reverse_impact["layer_a_total_affected"] > 0
-                                ),
-                            }
-                        )
-                    else:
-                        active, inactive = _active_and_inactive_positions(index, law_id, desig)
+                    if desig is not None:
+                        active, inactive = state.positions(desig)
                         if not active and not inactive:
+                            note = _format_prior_removal_note(state, desig)
                             issues.append(
                                 {
                                     "severity": "error",
                                     "code": "target_precept_missing",
                                     "message": (
-                                        f"El precepto {export_results.desig_label(desig)} no existe en {boe_id}."
+                                        f"El precepto {export_results.desig_label(desig)} no existe en {boe_id}{note}."
                                     ),
                                 }
                             )
                         elif not active:
+                            note = _format_prior_removal_note(state, desig)
                             issues.append(
                                 {
                                     "severity": "error",
                                     "code": "target_precept_inactive",
                                     "message": (
                                         f"El precepto {export_results.desig_label(desig)} en {boe_id} "
-                                        "ya estaba derogado o suprimido."
+                                        f"ya estaba derogado o suprimido{note}."
                                     ),
-                                }
-                            )
-                        else:
-                            reverse_impact = _summarize_reverse_impact(
-                                by_precept_impact.get((law_id, desig), [])
-                            )
-                            post_reform_specs.append(
-                                {
-                                    "action_index": action["index"],
-                                    "kind": "repeal_precept",
-                                    "law_id": law_id,
-                                    "desig": desig,
-                                    "new_desig": None,
-                                    "witness_chunk": active[0]["chunk"],
-                                    "witness_block": active[0]["block"],
-                                    "has_reverse_impact": reverse_impact["total_affected_refs"] > 0,
                                 }
                             )
 
                 elif kind == "add":
                     assert desig is not None
-                    active, inactive = _active_and_inactive_positions(index, law_id, desig)
+                    active, inactive = state.positions(desig)
                     if active:
+                        note = _format_prior_occupation_note(state, desig)
                         issues.append(
                             {
                                 "severity": "error",
                                 "code": "target_precept_already_exists",
                                 "message": (
                                     f"El precepto {export_results.desig_label(desig)} ya existe activo en "
-                                    f"{boe_id}; añadirlo produciría una duplicación."
+                                    f"{boe_id}{note}; añadirlo produciría una duplicación."
                                 ),
                             }
                         )
@@ -901,61 +1158,42 @@ def analyze_proposal(proposal: dict[str, Any], index: CorpusIndex) -> dict[str, 
 
                 elif kind == "renumber":
                     assert desig is not None and new_desig is not None
-                    active_old, inactive_old = _active_and_inactive_positions(index, law_id, desig)
+                    active_old, inactive_old = state.positions(desig)
                     if not active_old and not inactive_old:
+                        note = _format_prior_removal_note(state, desig)
                         issues.append(
                             {
                                 "severity": "error",
                                 "code": "target_precept_missing",
                                 "message": (
-                                    f"El precepto origen {export_results.desig_label(desig)} no existe en {boe_id}."
+                                    f"El precepto origen {export_results.desig_label(desig)} no existe en {boe_id}{note}."
                                 ),
                             }
                         )
                     elif not active_old:
+                        note = _format_prior_removal_note(state, desig)
                         issues.append(
                             {
                                 "severity": "error",
                                 "code": "target_precept_inactive",
                                 "message": (
                                     f"El precepto origen {export_results.desig_label(desig)} en {boe_id} "
-                                    "ya está derogado o sin contenido."
+                                    f"ya está derogado o sin contenido{note}."
                                 ),
-                            }
-                        )
-                    elif desig != new_desig:
-                        reverse_impact = _summarize_reverse_impact(
-                            by_precept_impact.get((law_id, desig), [])
-                        )
-                        post_reform_specs.append(
-                            {
-                                "action_index": action["index"],
-                                "kind": "renumber_precept",
-                                "law_id": law_id,
-                                "desig": desig,
-                                "new_desig": new_desig,
-                                "witness_chunk": active_old[0]["chunk"],
-                                "witness_block": active_old[0]["block"],
-                                "remaining_inactive_chunk": (
-                                    inactive_old[0]["chunk"] if inactive_old else None
-                                ),
-                                "remaining_inactive_block": (
-                                    inactive_old[0]["block"] if inactive_old else None
-                                ),
-                                "has_reverse_impact": reverse_impact["total_affected_refs"] > 0,
                             }
                         )
 
                     if desig != new_desig:
-                        active_new, inactive_new = _active_and_inactive_positions(index, law_id, new_desig)
+                        active_new, inactive_new = state.positions(new_desig)
                         if active_new:
+                            note = _format_prior_occupation_note(state, new_desig)
                             issues.append(
                                 {
                                     "severity": "error",
                                     "code": "new_desig_collision",
                                     "message": (
                                         f"La nueva designación {export_results.desig_label(new_desig)} "
-                                        f"ya existe activa en {boe_id} (colisión de numeración)."
+                                        f"ya existe activa en {boe_id}{note} (colisión de numeración)."
                                     ),
                                 }
                             )
@@ -971,18 +1209,98 @@ def analyze_proposal(proposal: dict[str, Any], index: CorpusIndex) -> dict[str, 
                                 }
                             )
 
+        action_valid = not any(issue["severity"] == "error" for issue in issues)
+        if action_valid and state is not None:
+            law_id = state.law_id
+            if kind == "repeal":
+                if desig is None:
+                    law_action_map.setdefault(law_id, []).append(act_idx)
+                    impact_action_indices.add(act_idx)
+                    state.apply_repeal_law(act_idx)
+                    post_reform_specs.append(dict(state.transforms[-1]))
+                else:
+                    if desig not in state.active_source_action:
+                        precept_action_map.setdefault((law_id, desig), []).append(act_idx)
+                    impact_action_indices.add(act_idx)
+                    state.apply_repeal_precept(act_idx, desig)
+                    post_reform_specs.append(dict(state.transforms[-1]))
+            elif kind == "renumber":
+                assert desig is not None and new_desig is not None
+                if desig not in state.active_source_action:
+                    precept_action_map.setdefault((law_id, desig), []).append(act_idx)
+                impact_action_indices.add(act_idx)
+                state.apply_renumber_precept(act_idx, desig, new_desig)
+                post_reform_specs.append(dict(state.transforms[-1]))
+            elif kind == "add":
+                assert desig is not None
+                state.apply_add_precept(act_idx, desig)
+                post_reform_specs.append(dict(state.transforms[-1]))
+
+        action_records.append(
+            {
+                "action": action,
+                "target_law": target_law,
+                "issues": issues,
+                "valid": action_valid,
+            }
+        )
+
+    modified_states = {
+        law_id: st for law_id, st in law_states.items() if st.transforms
+    }
+    repealed_laws = {
+        law_id for law_id, st in modified_states.items() if st.status != "active"
+    }
+    repealed_blocks_by_law = {
+        law_id: st.repealed_original_block_ids
+        for law_id, st in modified_states.items()
+        if st.repealed_original_block_ids
+    }
+    repealed_desigs_by_law = {
+        law_id: st.repealed_original_desigs
+        for law_id, st in modified_states.items()
+        if st.repealed_original_desigs
+    }
+
+    by_action_b, by_action_a, all_b_refs, all_a_refs = _collect_reverse_impacts(
+        index,
+        precept_action_map,
+        law_action_map,
+        repealed_laws,
+        repealed_blocks_by_law,
+        repealed_desigs_by_law,
+    )
+    proposal_reverse_impact = _summarize_reverse_impact(all_b_refs, all_a_refs)
+    post_ctx = _build_post_classification_context(index, modified_states)
+
+    action_reports: list[dict[str, Any]] = []
+    for record in action_records:
+        action = record["action"]
+        act_idx = action["index"]
+        kind = action["action"]
+        boe_id = action["target_boe_id"]
+        desig = action["desig"]
+        new_desig = action["new_desig"]
+        target_law = record["target_law"]
+        issues = record["issues"]
+
+        reverse_impact: dict[str, Any] | None = None
+        if act_idx in impact_action_indices:
+            reverse_impact = _summarize_reverse_impact(
+                by_action_b.get(act_idx, []),
+                by_action_a.get(act_idx, []) if desig is None else [],
+            )
+
         text_citations = _analyze_proposed_text(
             index,
             action,
             target_law,
-            added_by_law,
-            removed_precepts,
-            repealed_laws,
+            post_ctx,
         )
 
         action_reports.append(
             {
-                "index": action["index"],
+                "index": act_idx,
                 "action": kind,
                 "target_boe_id": boe_id,
                 "target_law_id": target_law["law_id"] if target_law is not None else None,
@@ -1003,17 +1321,12 @@ def analyze_proposal(proposal: dict[str, Any], index: CorpusIndex) -> dict[str, 
             }
         )
 
-    # Resumen agregado
+    # Resumen agregado (con impacto inverso deduplicado a nivel de propuesta)
     actions_with_errors = 0
     actions_with_warnings = 0
     actions_with_reverse_impact = 0
     action_errors_total = 0
     action_warnings_total = 0
-    reverse_refs_total = 0
-    reverse_ext_refs_total = 0
-    reverse_self_refs_total = 0
-    reverse_ext_laws: set[str] = set()
-    reverse_layer_a_total = 0
     text_by_cat = {cat: 0 for cat in TEXT_CITATION_CATEGORIES}
     text_errors_total = 0
     text_warnings_total = 0
@@ -1029,17 +1342,10 @@ def analyze_proposal(proposal: dict[str, Any], index: CorpusIndex) -> dict[str, 
             actions_with_warnings += 1
 
         impact = report["reverse_impact"]
-        if impact is not None:
-            has_imp = impact["total_affected_refs"] > 0 or impact["layer_a_total_affected"] > 0
-            if has_imp:
-                actions_with_reverse_impact += 1
-            reverse_refs_total += impact["total_affected_refs"]
-            reverse_ext_refs_total += impact["external_refs_count"]
-            reverse_self_refs_total += impact["self_refs_count"]
-            reverse_layer_a_total += impact["layer_a_total_affected"]
-            for ref in impact["refs"]:
-                if not ref["is_self_reference"]:
-                    reverse_ext_laws.add(ref["source_boe_id"])
+        if impact is not None and (
+            impact["total_affected_refs"] > 0 or impact["layer_a_total_affected"] > 0
+        ):
+            actions_with_reverse_impact += 1
 
         for citation in report["text_citations"]:
             cat = citation["category"]
@@ -1048,6 +1354,12 @@ def analyze_proposal(proposal: dict[str, Any], index: CorpusIndex) -> dict[str, 
                 text_errors_total += 1
             elif citation["severity"] == "warning":
                 text_warnings_total += 1
+
+    reverse_refs_total = proposal_reverse_impact["total_affected_refs"]
+    reverse_ext_refs_total = proposal_reverse_impact["external_refs_count"]
+    reverse_self_refs_total = proposal_reverse_impact["self_refs_count"]
+    reverse_ext_laws_total = proposal_reverse_impact["external_laws_count"]
+    reverse_layer_a_total = proposal_reverse_impact["layer_a_total_affected"]
 
     has_defects = (
         action_errors_total > 0
@@ -1072,15 +1384,17 @@ def analyze_proposal(proposal: dict[str, Any], index: CorpusIndex) -> dict[str, 
             "reverse_impact_refs_total": reverse_refs_total,
             "reverse_impact_external_refs_total": reverse_ext_refs_total,
             "reverse_impact_self_refs_total": reverse_self_refs_total,
-            "reverse_impact_external_laws_total": len(reverse_ext_laws),
+            "reverse_impact_external_laws_total": reverse_ext_laws_total,
             "reverse_impact_layer_a_total": reverse_layer_a_total,
             "text_citations_total": sum(text_by_cat.values()),
             "text_citations_by_category": text_by_cat,
             "text_citation_errors_total": text_errors_total,
             "text_citation_warnings_total": text_warnings_total,
         },
+        "reverse_impact": proposal_reverse_impact,
         "actions": action_reports,
         "_post_reform_specs": post_reform_specs,
+        "_modified_law_states": modified_states,
     }
 
 
@@ -1095,9 +1409,17 @@ def collect_lean_obligations(
         "inactive_block": {},
         "dangling": {},
     }
+    post_obligations: dict[str, dict[tuple[int, ...], dict[str, Any]]] = {
+        "post_inactive_law": {},
+        "post_inactive_law_block": {},
+        "post_inactive_block": {},
+        "post_dangling": {},
+        "post_valid": {},
+    }
+    modified_states: dict[int, _LawState] = analysis.get("_modified_law_states", {})
     involved_laws: set[int] = set()
 
-    def register_target_state(law_id: int, desig: int | None) -> None:
+    def register_base_state(law_id: int, desig: int | None) -> None:
         law = index.laws_by_id[law_id]
         involved_laws.add(law_id)
         blocks_count = index.law_block_count(law_id)
@@ -1119,8 +1441,6 @@ def collect_lean_obligations(
             return
 
         if desig is None:
-            # Derogacion total de una norma activa: atestiguar su estado activo mediante
-            # su primer bloque activo (o dangling de desig=0 si no tuviese bloques).
             for block_idx, block in enumerate(law.get("blocks", [])):
                 if block.get("active"):
                     base_obligations["valid"][(law_id, block["desig"])] = {
@@ -1157,38 +1477,121 @@ def collect_lean_obligations(
                 "target_blocks": blocks_count,
             }
 
+    def register_post_state(law_id: int, desig: int | None) -> None:
+        state = modified_states[law_id]
+        involved_laws.add(law_id)
+        part_name = f"post_law_{law_id}"
+        target_blocks = state.block_count()
+        if state.status != "active":
+            post_obligations["post_inactive_law"][(law_id,)] = {
+                "law_id": law_id,
+                "part_name": part_name,
+                "target_blocks": target_blocks,
+            }
+            if desig is not None:
+                pos = state.first_block_position(desig)
+                if pos is not None:
+                    post_obligations["post_inactive_law_block"][(law_id, desig)] = {
+                        "law_id": law_id,
+                        "part_name": part_name,
+                        "desig": desig,
+                        "chunk": pos[0],
+                        "block": pos[1],
+                        "target_blocks": target_blocks,
+                    }
+            return
+
+        if desig is None:
+            return
+
+        active, inactive = state.positions(desig)
+        if active:
+            post_obligations["post_valid"][(law_id, desig)] = {
+                "law_id": law_id,
+                "part_name": part_name,
+                "desig": desig,
+                "chunk": active[0]["chunk"],
+                "block": active[0]["block"],
+                "target_blocks": target_blocks,
+            }
+        elif inactive:
+            post_obligations["post_inactive_block"][(law_id, desig)] = {
+                "law_id": law_id,
+                "part_name": part_name,
+                "desig": desig,
+                "chunk": inactive[0]["chunk"],
+                "block": inactive[0]["block"],
+                "target_blocks": target_blocks,
+            }
+        else:
+            post_obligations["post_dangling"][(law_id, desig)] = {
+                "law_id": law_id,
+                "part_name": part_name,
+                "desig": desig,
+                "target_blocks": target_blocks,
+            }
+
     for action in analysis["actions"]:
         law_id = action["target_law_id"]
         if law_id is not None:
-            register_target_state(law_id, action["desig"])
+            register_base_state(law_id, action["desig"])
             if (
                 action["action"] == "renumber"
                 and action["new_desig"] is not None
                 and action["new_desig"] != action["desig"]
             ):
-                register_target_state(law_id, action["new_desig"])
+                register_base_state(law_id, action["new_desig"])
+            if law_id in modified_states:
+                register_post_state(law_id, action["desig"])
+                if (
+                    action["action"] == "renumber"
+                    and action["new_desig"] is not None
+                    and action["new_desig"] != action["desig"]
+                ):
+                    register_post_state(law_id, action["new_desig"])
 
         for citation in action["text_citations"]:
             target_id = citation["target_law_id"]
             if target_id is None:
                 continue
-            corpus_cat = citation["corpus_category"]
+            cat = citation["category"]
+            if cat not in {"valid", "inactive_law", "inactive_law_block", "inactive_block", "dangling"}:
+                continue
             desig = citation["desig"]
-            if corpus_cat in {"valid", "inactive_law", "inactive_law_block", "inactive_block", "dangling"}:
-                register_target_state(target_id, desig if corpus_cat != "inactive_law" else None)
+            if target_id in modified_states:
+                register_post_state(target_id, desig if cat != "inactive_law" else None)
+            else:
+                register_base_state(target_id, desig if cat != "inactive_law" else None)
 
-    post_specs = analysis.get("_post_reform_specs", [])
-    for spec in post_specs:
-        involved_laws.add(spec["law_id"])
+    post_chains: dict[int, list[dict[str, Any]]] = {}
+    for law_id in sorted(modified_states):
+        state = modified_states[law_id]
+        involved_laws.add(law_id)
+        post_chains[law_id] = list(state.transforms)
+        for tf in state.transforms:
+            if tf["kind"] == "repeal_law":
+                register_post_state(law_id, None)
+            elif tf["kind"] == "repeal_precept":
+                register_post_state(law_id, tf["desig"])
+            elif tf["kind"] == "renumber_precept":
+                register_post_state(law_id, tf["desig"])
+                register_post_state(law_id, tf["new_desig"])
+            elif tf["kind"] == "add_precept":
+                register_post_state(law_id, tf["desig"])
 
     for kind in base_obligations:
         base_obligations[kind] = {
             key: base_obligations[kind][key] for key in sorted(base_obligations[kind])
         }
+    for kind in post_obligations:
+        post_obligations[kind] = {
+            key: post_obligations[kind][key] for key in sorted(post_obligations[kind])
+        }
 
     return {
         "base": base_obligations,
-        "post": post_specs,
+        "post_chains": post_chains,
+        "post_obligations": post_obligations,
         "involved_laws": sorted(involved_laws),
     }
 
@@ -1235,7 +1638,8 @@ def build_lean_module(
 
     shards_imported = sorted({index.law_to_shard[law_id] for law_id in involved_laws})
     base = obligations_bundle["base"]
-    post_specs: list[dict[str, Any]] = obligations_bundle["post"]
+    post_chains: dict[int, list[dict[str, Any]]] = obligations_bundle["post_chains"]
+    post_obs: dict[str, dict[tuple[int, ...], dict[str, Any]]] = obligations_bundle["post_obligations"]
 
     lines: list[str] = ["import EsLaw"]
     for shard in shards_imported:
@@ -1257,9 +1661,11 @@ def build_lean_module(
         ]
     )
 
-    has_post_repeal_law = any(spec["kind"] == "repeal_law" for spec in post_specs)
-    has_post_repeal_precept = any(spec["kind"] == "repeal_precept" for spec in post_specs)
-    has_post_renumber = any(spec["kind"] == "renumber_precept" for spec in post_specs)
+    all_transforms = [tf for tfs in post_chains.values() for tf in tfs]
+    has_post_repeal_law = any(tf["kind"] == "repeal_law" for tf in all_transforms)
+    has_post_repeal_precept = any(tf["kind"] == "repeal_precept" for tf in all_transforms)
+    has_post_renumber = any(tf["kind"] == "renumber_precept" for tf in all_transforms)
+    has_post_add = any(tf["kind"] == "add_precept" for tf in all_transforms)
 
     if has_post_repeal_law:
         lines.extend(
@@ -1319,93 +1725,63 @@ def build_lean_module(
             ]
         )
 
-    # Construir particiones post-reforma
-    post_counts_by_law: dict[int, int] = {}
-    for spec in post_specs:
-        post_counts_by_law[spec["law_id"]] = post_counts_by_law.get(spec["law_id"], 0) + 1
+    if has_post_add:
+        lines.extend(
+            [
+                "private def appendChunk (entry : BlockEntry) :",
+                "    List (List BlockEntry) → List (List BlockEntry)",
+                "  | [] => [[entry]]",
+                "  | c :: cs => c :: appendChunk entry cs",
+                "",
+                "private def applyAddPrecept (p : LawPartition) (desig : DesigCode) : LawPartition :=",
+                "  { lawId := p.lawId, status := p.status,",
+                "    chunks := appendChunk (desig * 2) p.chunks }",
+                "",
+            ]
+        )
 
-    post_inactive_law: list[dict[str, Any]] = []
-    post_inactive_block: list[dict[str, Any]] = []
-    post_dangling: list[dict[str, Any]] = []
-    post_valid: list[dict[str, Any]] = []
-
-    for spec in post_specs:
-        law_id = spec["law_id"]
-        target_blocks = index.law_block_count(law_id)
-        if post_counts_by_law[law_id] == 1:
-            part_name = f"post_law_{law_id}"
-        else:
-            part_name = f"post_law_{law_id}_a{spec['action_index']}"
-
-        if spec["kind"] == "repeal_law":
-            lines.extend(
-                [
-                    f"private noncomputable def {part_name} : LawPartition :=",
-                    f"  applyRepealLaw Gen.Index.law_{law_id}",
-                    "",
-                ]
+    # Construir particiones post-reforma encadenadas por norma modificada
+    for law_id in sorted(post_chains):
+        transforms = post_chains[law_id]
+        if not transforms:
+            continue
+        for step_idx, tf in enumerate(transforms):
+            prev_expr = (
+                f"Gen.Index.law_{law_id}"
+                if step_idx == 0
+                else f"post_law_{law_id}_step{step_idx - 1}"
             )
-            post_inactive_law.append(
-                {
-                    "part_name": part_name,
-                    "target_blocks": target_blocks,
-                }
-            )
-        elif spec["kind"] == "repeal_precept":
-            desig = spec["desig"]
-            lines.extend(
-                [
-                    f"private noncomputable def {part_name} : LawPartition :=",
-                    f"  applyRepealPrecept Gen.Index.law_{law_id} {desig}",
-                    "",
-                ]
-            )
-            post_inactive_block.append(
-                {
-                    "part_name": part_name,
-                    "desig": desig,
-                    "chunk": spec["witness_chunk"],
-                    "block": spec["witness_block"],
-                    "target_blocks": target_blocks,
-                }
-            )
-        elif spec["kind"] == "renumber_precept":
-            desig = spec["desig"]
-            new_desig = spec["new_desig"]
-            lines.extend(
-                [
-                    f"private noncomputable def {part_name} : LawPartition :=",
-                    f"  applyRenumberPrecept Gen.Index.law_{law_id} {desig} {new_desig}",
-                    "",
-                ]
-            )
-            if spec["remaining_inactive_chunk"] is not None:
-                post_inactive_block.append(
-                    {
-                        "part_name": part_name,
-                        "desig": desig,
-                        "chunk": spec["remaining_inactive_chunk"],
-                        "block": spec["remaining_inactive_block"],
-                        "target_blocks": target_blocks,
-                    }
-                )
+            step_name = f"post_law_{law_id}_step{step_idx}"
+            if tf["kind"] == "repeal_law":
+                rhs = f"applyRepealLaw {prev_expr}"
+            elif tf["kind"] == "repeal_precept":
+                rhs = f"applyRepealPrecept {prev_expr} {tf['desig']}"
+            elif tf["kind"] == "renumber_precept":
+                rhs = f"applyRenumberPrecept {prev_expr} {tf['desig']} {tf['new_desig']}"
+            elif tf["kind"] == "add_precept":
+                rhs = f"applyAddPrecept {prev_expr} {tf['desig']}"
             else:
-                post_dangling.append(
-                    {
-                        "part_name": part_name,
-                        "desig": desig,
-                        "target_blocks": target_blocks,
-                    }
-                )
-            post_valid.append(
-                {
-                    "part_name": part_name,
-                    "desig": new_desig,
-                    "chunk": spec["witness_chunk"],
-                    "block": spec["witness_block"],
-                    "target_blocks": target_blocks,
-                }
+                raise ValueError(f"Transformación post-reforma desconocida: {tf['kind']!r}")
+            lines.extend(
+                [
+                    f"private noncomputable def {step_name} : LawPartition :=",
+                    f"  {rhs}",
+                    "",
+                ]
             )
+        lines.extend(
+            [
+                f"private noncomputable def post_law_{law_id} : LawPartition :=",
+                f"  post_law_{law_id}_step{len(transforms) - 1}",
+                "",
+            ]
+        )
+
+    post_inactive_law = list(post_obs["post_inactive_law"].values())
+    post_inactive_law_block = list(post_obs["post_inactive_law_block"].values())
+    post_inactive_block = list(post_obs["post_inactive_block"].values())
+    post_dangling = list(post_obs["post_dangling"].values())
+    post_valid = list(post_obs["post_valid"].values())
 
     theorems: list[dict[str, Any]] = []
 
@@ -1492,6 +1868,34 @@ def build_lean_module(
                 {
                     "name": f"LintProyecto.{thm_name}",
                     "kind": "post_inactive_law",
+                    "count": len(batch),
+                }
+            )
+
+    if post_inactive_law_block:
+        for batch_index, batch in enumerate(
+            _batch_entries(post_inactive_law_block, "inactive_law_block")
+        ):
+            batch_def = f"batch_post_inactive_law_block_{batch_index}"
+            thm_name = f"thm_post_inactive_law_block_{batch_index}"
+            lines.append(f"private noncomputable def {batch_def} : List InactiveLawBlockWitness :=")
+            lines.append("  [")
+            lines.extend(
+                f"    {{ target := {entry['part_name']}, desig := {entry['desig']}, "
+                f"chunkIdx := {entry['chunk']}, blockIdx := {entry['block']} }},"
+                for entry in batch
+            )
+            lines.append("  ]")
+            lines.append("")
+            lines.append(
+                f"theorem {thm_name} : ∀ w ∈ {batch_def}, InactiveLawBlockRef w.target w.desig :="
+            )
+            lines.append(f"  checkInactiveLawBlockBatch_sound {batch_def} (by decide +kernel)")
+            lines.append("")
+            theorems.append(
+                {
+                    "name": f"LintProyecto.{thm_name}",
+                    "kind": "post_inactive_law_block",
                     "count": len(batch),
                 }
             )
@@ -1584,6 +1988,7 @@ def build_lean_module(
         "inactive_block": len(base["inactive_block"]),
         "dangling": len(base["dangling"]),
         "post_inactive_law": len(post_inactive_law),
+        "post_inactive_law_block": len(post_inactive_law_block),
         "post_inactive_block": len(post_inactive_block),
         "post_dangling": len(post_dangling),
         "post_valid": len(post_valid),
@@ -1938,12 +2343,22 @@ def format_text_report(report: dict[str, Any], *, max_impact: int = 20) -> str:
                     block_info = ref["source_block_titulo"] or ref["source_block_id"] or "bloque"
                     extra_target = (
                         f" -> {ref['target_desig_label']}"
-                        if "target_desig_label" in ref
+                        if action["scope"] == "law" and ref.get("target_desig_label")
+                        else ""
+                    )
+                    other_actions = [
+                        f"#{act + 1}"
+                        for act in ref.get("affected_by_actions", [])
+                        if act != action["index"]
+                    ]
+                    shared_note = (
+                        f" [también afectada por acción {', '.join(other_actions)}]"
+                        if other_actions
                         else ""
                     )
                     lines.append(
                         f"    - [{origin_tag}] {ref['source_boe_id']} ({block_info}){extra_target}: "
-                        f"«{ref['citation_text']}»"
+                        f"«{ref['citation_text']}»{shared_note}"
                     )
                     lines.append(f"      {ref['boe_url']}")
                 remaining = total_refs - len(shown)
@@ -1983,9 +2398,10 @@ def format_text_report(report: dict[str, Any], *, max_impact: int = 20) -> str:
                 )
                 extra = ""
                 if cit["resolved_via_proposal"]:
-                    extra = " [resuelta mediante precepto añadido en esta propuesta]"
+                    extra = " [resuelta mediante precepto añadido o renumerado en esta propuesta]"
                 elif cit["affected_by_proposal_removal"]:
-                    extra = " [¡atención: el precepto citado se suprime o renumera en esta propuesta!]"
+                    reason = cit.get("invalidated_by_action_reason") or "suprimido o renumerado en esta propuesta"
+                    extra = f" [invalidada por esta propuesta: {reason}]"
                 lines.append(
                     f"    [{tag}] ({cit['category']}) «{cit['text']}» -> {target_desc}{extra}"
                 )

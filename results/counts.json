@@ -1,12 +1,12 @@
 {
   "blocks": {
-    "active": 283075,
+    "active": 282045,
     "inactive": 11452,
-    "total": 294527
+    "total": 293497
   },
   "duplicates": {
-    "headings_appearances": 15060,
-    "headings_unique": 4018,
+    "headings_appearances": 15018,
+    "headings_unique": 4005,
     "precepts_appearances": 2614,
     "precepts_unique": 854
   },
@@ -35,15 +35,15 @@
   "layer_b": {
     "categories": {
       "dangling": 506,
-      "inactive_block": 3491,
+      "inactive_block": 3490,
       "inactive_law": 36,
-      "inactive_law_block": 9332,
+      "inactive_law_block": 9331,
       "outgoing_from_inactive_law": 48743,
-      "unresolved_ambiguous": 45209,
-      "unresolved_external": 31764,
-      "valid": 159302
+      "unresolved_ambiguous": 45151,
+      "unresolved_external": 31637,
+      "valid": 157960
     },
-    "total_extracted": 298383
+    "total_extracted": 296854
   },
   "lean_obligations": {
     "by_kind": {
@@ -52,13 +52,13 @@
       "inactive_block": 2058,
       "inactive_law": 1427,
       "inactive_law_block": 3373,
-      "valid": 54901
+      "valid": 54523
     },
     "shards_index": 888,
     "shards_proofs": 888,
     "theorems_eslaw": 38,
     "theorems_gen": 2565,
-    "total": 63062
+    "total": 62684
   },
   "proved_findings": {
     "layer_b_dangling": 506,
@@ -70,23 +70,23 @@
   "resolved": {
     "layer_a_external_not_in_corpus": 28584,
     "layer_a_valid_law_target": 23686,
-    "layer_b_valid": 159302
+    "layer_b_valid": 157960
   },
   "structural_observations": {
     "heading_duplicates": {
-      "appearances": 15060,
-      "unique": 4018
+      "appearances": 15018,
+      "unique": 4005
     },
     "layer_a_inactive_law": 5014,
     "layer_a_outgoing_from_inactive_law": 15979,
-    "layer_b_inactive_block": 3491,
+    "layer_b_inactive_block": 3490,
     "layer_b_inactive_law": 36,
-    "layer_b_inactive_law_block": 9332,
+    "layer_b_inactive_law_block": 9331,
     "layer_b_outgoing_from_inactive_law": 48743
   },
   "unresolved": {
     "layer_a_unresolved_missing_target": 600,
-    "layer_b_unresolved_ambiguous": 45209,
-    "layer_b_unresolved_external": 31764
+    "layer_b_unresolved_ambiguous": 45151,
+    "layer_b_unresolved_external": 31637
   }
 }

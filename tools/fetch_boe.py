@@ -266,8 +266,12 @@ def _element_text(parent: ET.Element, name: str) -> str:
     return (element.text or "").strip()
 
 
-def parse_norm_xml(xml_bytes: bytes) -> ParsedNorm:
-    """Valida la estructura minima y extrae metadatos del XML del BOE."""
+def parse_norm_xml(xml_bytes: bytes, expected_id: str | None = None) -> ParsedNorm:
+    """Valida la estructura minima y extrae metadatos del XML del BOE.
+
+    Con ``expected_id``, exige que ``<metadatos><identificador>`` coincida con el
+    BOE-ID solicitado para no aceptar el XML de otra norma.
+    """
     try:
         root = ET.fromstring(xml_bytes)
     except ET.ParseError as exc:
@@ -278,6 +282,12 @@ def parse_norm_xml(xml_bytes: bytes) -> ParsedNorm:
     metadata_element = root.find("data/metadatos")
     assert metadata_element is not None
     metadata = {name: _element_text(metadata_element, name) for name in METADATA_FIELDS}
+    if expected_id is not None:
+        found = _element_text(metadata_element, "identificador")
+        if not found:
+            raise ValidationError(f"Falta <identificador> en el XML de {expected_id}")
+        if found != expected_id:
+            raise ValidationError(f"El XML pertenece a {found}, no a {expected_id}")
     has_analisis = root.find("data/analisis") is not None
     return ParsedNorm(xml_bytes=xml_bytes, metadata=metadata, has_analisis=has_analisis)
 
@@ -307,11 +317,11 @@ def write_cache_atomic(final_path: str, xml_bytes: bytes) -> None:
                 pass
 
 
-def read_cached_norm(path: str) -> ParsedNorm | None:
+def read_cached_norm(path: str, expected_id: str | None = None) -> ParsedNorm | None:
     try:
         with open(path, "rb") as handle:
             compressed = handle.read()
-        return parse_norm_xml(gzip.decompress(compressed))
+        return parse_norm_xml(gzip.decompress(compressed), expected_id)
     except (OSError, EOFError, gzip.BadGzipFile, zlib.error, ValidationError):
         return None
 
@@ -336,11 +346,11 @@ def ensure_norm(
     """Reutiliza la cache valida o descarga, valida y guarda de forma atomica."""
     final_path = cache_path(out_dir, boe_id)
     if not force:
-        cached = read_cached_norm(final_path)
+        cached = read_cached_norm(final_path, boe_id)
         if cached is not None:
             return EnsureResult(boe_id=boe_id, path=final_path, norm=cached, reused=True)
     xml_bytes = (fetch_fn or fetch_norm_xml)(boe_id)
-    norm = parse_norm_xml(xml_bytes)
+    norm = parse_norm_xml(xml_bytes, boe_id)
     write_cache_atomic(final_path, xml_bytes)
     return EnsureResult(boe_id=boe_id, path=final_path, norm=norm, reused=False)
 

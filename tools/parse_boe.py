@@ -585,17 +585,19 @@ def select_version(bloque: ET.Element, fecha_corte: str) -> ET.Element | None:
     versions = bloque.findall("version")
     if not versions:
         return None
-    eligible = [
-        version
-        for version in versions
-        if not (version.get("fecha_vigencia") or "") or version.get("fecha_vigencia") <= fecha_corte
-    ]
-    pool = eligible or versions
+    cutoff = compact_date(fecha_corte)
+    eligible: list[ET.Element] = []
+    for version in versions:
+        vigencia = compact_date(version.get("fecha_vigencia") or "")
+        if not cutoff or len(vigencia) != 8 or vigencia <= cutoff:
+            eligible.append(version)
+    if not eligible:
+        return None
     return max(
-        pool,
+        eligible,
         key=lambda version: (
-            version.get("fecha_publicacion") or "",
-            version.get("fecha_vigencia") or "",
+            compact_date(version.get("fecha_publicacion") or ""),
+            compact_date(version.get("fecha_vigencia") or ""),
             version.get("id_norma") or "",
         ),
     )
@@ -2246,6 +2248,10 @@ def parse_law(
 
     blocks: list[dict] = []
     skipped: list[dict] = []
+    future_blocks_excluded = 0
+    non_structural_blocks_excluded = 0
+    no_version_blocks_excluded = 0
+    unrecognized_blocks_excluded = 0
     pending_disp: str | None = None
     texto = root.find("data/texto")
     raw_blocks = texto.findall("bloque") if texto is not None else []
@@ -2255,7 +2261,8 @@ def parse_law(
         if bloque.get("id") == "no" or tipo in EXCLUDED_TIPOS:
             continue
         if tipo not in STRUCTURAL_TIPOS:
-            skipped.append({"tipo": tipo, "titulo": bloque.get("titulo") or ""})
+            non_structural_blocks_excluded += 1
+            skipped.append({"tipo": tipo, "titulo": bloque.get("titulo") or "", "reason": "non_structural"})
             continue
 
         heading_kind = _context_heading(bloque.get("titulo") or "")
@@ -2263,15 +2270,23 @@ def parse_law(
             pending_disp = heading_kind
             continue
 
+        if not bloque.findall("version"):
+            no_version_blocks_excluded += 1
+            skipped.append({"tipo": tipo, "titulo": bloque.get("titulo") or "", "reason": "no_version"})
+            continue
+
         chosen = select_version(bloque, fecha_corte)
         if chosen is None:
-            skipped.append({"tipo": tipo, "titulo": bloque.get("titulo") or ""})
+            future_blocks_excluded += 1
             continue
 
         text = version_text(chosen)
         designation = designation_for_block(bloque, pending_disp, text)
         if designation is None:
-            skipped.append({"tipo": tipo, "titulo": bloque.get("titulo") or ""})
+            unrecognized_blocks_excluded += 1
+            skipped.append(
+                {"tipo": tipo, "titulo": bloque.get("titulo") or "", "reason": "unrecognized_designation"}
+            )
             continue
 
         inactive = block_inactive(bloque, chosen, text, fecha_corte)
@@ -2345,6 +2360,10 @@ def parse_law(
         "duplicates": duplicates,
         "heading_duplicates": heading_duplicates,
         "skipped_blocks": skipped,
+        "future_blocks_excluded": future_blocks_excluded,
+        "non_structural_blocks_excluded": non_structural_blocks_excluded,
+        "no_version_blocks_excluded": no_version_blocks_excluded,
+        "unrecognized_blocks_excluded": unrecognized_blocks_excluded,
         "_fecha_disposicion": fecha_disposicion,
         "_layer_a_raw": _extract_layer_a_raw(root),
     }
@@ -2693,9 +2712,24 @@ def build_corpus(out_dir: str, pilot_path: str | None = None) -> dict:
         law["block_count"] = len(law["blocks"])
         law["active_block_count"] = sum(1 for block in law["blocks"] if block["active"])
 
+    stats = {
+        "future_blocks_excluded": sum(law.get("future_blocks_excluded", 0) for law in laws),
+        "non_structural_blocks_excluded": sum(
+            law.get("non_structural_blocks_excluded", 0) for law in laws
+        ),
+        "no_version_blocks_excluded": sum(
+            law.get("no_version_blocks_excluded", 0) for law in laws
+        ),
+        "unrecognized_blocks_excluded": sum(
+            law.get("unrecognized_blocks_excluded", 0) for law in laws
+        ),
+        "skipped_blocks_total": sum(len(law.get("skipped_blocks", [])) for law in laws),
+    }
+
     return {
         "fecha_corte": fecha_corte,
         "law_count": len(laws),
+        "stats": stats,
         "laws": laws,
         "layer_a": {
             "total_extracted": len(layer_a_entries),
@@ -2748,6 +2782,14 @@ def main(argv: list[str] | None = None) -> int:
         flush=True,
     )
     print(f"Bloques: {blocks} ({active_blocks} activos, {blocks - active_blocks} inactivos)", flush=True)
+    stats = corpus.get("stats", {})
+    print(
+        f"Bloques excluidos: {stats.get('future_blocks_excluded', 0)} futuros al corte, "
+        f"{stats.get('unrecognized_blocks_excluded', 0)} designacion no reconocida, "
+        f"{stats.get('non_structural_blocks_excluded', 0)} no estructurales, "
+        f"{stats.get('no_version_blocks_excluded', 0)} sin version",
+        flush=True,
+    )
     print(
         f"Duplicados (normas activas): {duplicates} preceptos, "
         f"{heading_duplicates} cabeceras jerarquicas",
