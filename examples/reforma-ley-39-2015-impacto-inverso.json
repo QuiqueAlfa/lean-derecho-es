@@ -1,0 +1,18 @@
+{
+  "title": "Anteproyecto de reforma de la Ley 39/2015, de 1 de octubre, del Procedimiento Administrativo Común de las Administraciones Públicas",
+  "description": "Modernización del procedimiento administrativo común: se suprime el derecho y la obligación de relacionarse electrónicamente con las Administraciones Públicas y se dota de numeración propia a la práctica de la comparecencia en sede electrónica.",
+  "actions": [
+    {
+      "action": "repeal",
+      "target_boe_id": "BOE-A-2015-10565",
+      "desig": "Artículo 14"
+    },
+    {
+      "action": "renumber",
+      "target_boe_id": "BOE-A-2015-10565",
+      "desig": "Artículo 16",
+      "new_desig": "Artículo 16 bis",
+      "text": "Los interesados podrán consultar en cualquier momento el estado de tramitación de los procedimientos que les afecten a través de la sede electrónica del órgano competente, en los términos previstos en el artículo 103 de la Constitución Española y en el artículo 12 de esta Ley."
+    }
+  ]
+}
