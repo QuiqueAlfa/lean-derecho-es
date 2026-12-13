@@ -11,7 +11,8 @@ Gen.lean
 *.trace
 *.hash
 
-# Documentos de dirección locales
+# Documentos locales
+AGENTS.md
 PROMPT.md
 PLAN.md
 PROGRESS.md

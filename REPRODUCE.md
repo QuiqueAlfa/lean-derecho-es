@@ -51,7 +51,7 @@ El banco de escala sintética registra un pico de `3.080,28 MB` de memoria priva
 
 ### 2.1. Windows (PowerShell 5.1)
 
-**Instalación de `elan`.** El instalador oficial de `elan` para Windows requiere PowerShell `7.4.1` o superior; si solo se dispone de PowerShell `5.1`, descarga el binario de la última release de `https://github.com/leanprover/elan/releases` y ejecuta el instalador incluido. Con PowerShell `7.4.1` o superior:
+**Instalación de `elan`.** El instalador oficial de `elan` para Windows requiere PowerShell `7.4.1` o superior; si solo dispones de PowerShell `5.1`, descarga el binario de la última release de `https://github.com/leanprover/elan/releases` y ejecuta el instalador incluido. Con PowerShell `7.4.1` o superior:
 
 ```powershell
 curl.exe -O --location https://elan.lean-lang.org/elan-init.ps1
@@ -59,20 +59,20 @@ pwsh -ExecutionPolicy Bypass -f elan-init.ps1
 Remove-Item elan-init.ps1
 ```
 
-**Instalación fuera de `C:`.** La toolchain de Lean, la caché de `lake` y los artefactos de compilación no deben residir en `C:` si esa unidad va justa de espacio. Define `ELAN_HOME` **antes** de ejecutar el instalador para que las toolchains se instalen en la unidad elegida:
+**Instalación opcional fuera de `C:`.** Por defecto, `elan` se instala en `%USERPROFILE%\.elan`. Si tu unidad `C:` tiene poco espacio libre, puedes definir `ELAN_HOME` en otra unidad (por ejemplo `D:\elan`) **antes** de ejecutar el instalador:
 
 ```powershell
-[Environment]::SetEnvironmentVariable("ELAN_HOME", "H:\elan", "User")
-$env:ELAN_HOME = "H:\elan"
+[Environment]::SetEnvironmentVariable("ELAN_HOME", "D:\elan", "User")
+$env:ELAN_HOME = "D:\elan"
 
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-if ($userPath -notlike "*H:\elan\bin*") {
-    [Environment]::SetEnvironmentVariable("Path", "$userPath;H:\elan\bin", "User")
+if ($userPath -notlike "*D:\elan\bin*") {
+    [Environment]::SetEnvironmentVariable("Path", "$userPath;D:\elan\bin", "User")
 }
-$env:Path = "$env:Path;H:\elan\bin"
+$env:Path = "$env:Path;D:\elan\bin"
 ```
 
-Sustituye `H:\elan` por otra ruta con espacio libre si se prefiere. Abre una consola nueva y comprueba la instalación:
+Sustituye `D:\elan` por la ruta que prefieras. Abre una consola nueva y comprueba la instalación:
 
 ```powershell
 elan show
@@ -101,7 +101,7 @@ elan show
 lake --version
 ```
 
-Es importante exportar `ELAN_HOME` de forma explícita en Linux y macOS: `tools/verify_build.py` y `tools/lint_proyecto.py` invocan a Lake a través de un entorno que, si la variable no está definida, recurre al valor por defecto de la instalación de referencia en Windows (`H:\elan`). Con `ELAN_HOME="$HOME/.elan"` ambos scripts localizan la toolchain real.
+Si `lake` y `lean` están en el `PATH` estándar (`~/.elan/bin`), los scripts de `tools/` usan automáticamente tu instalación de `elan` sin configuración adicional; exportar `ELAN_HOME="$HOME/.elan"` solo hace falta si usas una ruta personalizada.
 
 `tools/bench_scale.py` es la única herramienta específica de Windows: muestrea la memoria de los procesos con las API `CreateToolhelp32Snapshot` y `GetProcessMemoryInfo`. El resto del pipeline es multiplataforma.
 
@@ -126,7 +126,7 @@ $env:PYTHONUTF8 = "1"
 python -m unittest discover -s tests -v
 ```
 
-Salida esperada: `Ran 73 tests` y `OK`. Cubre el códec de designaciones, el decodificador XML, la exclusión de bloques futuros y el extractor de Capa B, el descargador con servidor HTTP simulado, la deduplicación de obligaciones, la verificación 1-a-1 de testigos e invariante contable, el muestreo de auditoría y el linter legislativo (incluida la composición secuencial de reformas).
+Salida esperada: `Ran 73 tests` y `OK`. Cubre el códec de designaciones, el decodificador XML, la exclusión de bloques futuros y el extractor de Capa B, el descargador con servidor HTTP simulado, la deduplicación de obligaciones, la verificación uno a uno de testigos e invariante contable, el muestreo de auditoría y el linter legislativo (incluida la composición secuencial de reformas).
 
 **Compilación del núcleo y ausencia de atajos prohibidos:**
 
@@ -143,6 +143,8 @@ La comprobación debe imprimir `atajos: 0`. `check_shortcuts` recorre `EsLaw.lea
 ## 4. Reproducción completa desde la API oficial del BOE
 
 Todos los pasos se ejecutan en este orden desde la raíz del repositorio. Las cifras que aparecen como «esperadas» corresponden al corte `2026-12-12T21:09:49Z`.
+
+> **Nota sobre la API viva del BOE.** La API sirve siempre la legislación consolidada **en el momento de la descarga**. Si reproduces el pipeline después del `2026-12-12T21:09:49Z`, el BOE habrá incorporado nuevas normas o reformas y los recuentos de `results/` variarán. La opción `--fecha-corte` fija la fecha con la que `parse_boe.py` selecciona versiones dentro de los XML ya descargados y etiqueta el manifiesto, pero no consulta un catálogo histórico del Boletín. El corte de referencia publicado queda identificado por `inputs_sha256.manifest` (`55a15ea0ba24615d046401a8c4ce47e8db587fc3de52ea5d559f342259c22230`) en [`results/metadata.json`](results/metadata.json).
 
 ### Paso 1. Descarga de la legislación consolidada estatal
 
@@ -179,8 +181,6 @@ Prueba piloto con las `25` normas de `tools/pilot_laws.json`:
 python tools/fetch_boe.py --pilot
 ```
 
-> **Nota sobre la evolución del BOE.** La API sirve la legislación consolidada **en el momento de la descarga**. Si se reproduce después de `2026-12-12T21:09:49Z`, el BOE puede haber incorporado nuevas normas o reformas y los recuentos de `results/` no coincidirán. Las cifras de este documento corresponden exactamente al corte `2026-12-12T21:09:49Z`, identificado por el SHA-256 del manifiesto registrado en [`results/metadata.json`](results/metadata.json) (`inputs_sha256.manifest` = `55a15ea0ba24615d046401a8c4ce47e8db587fc3de52ea5d559f342259c22230`). La opción `--fecha-corte` solo etiqueta el corte en el manifiesto; no recupera una fotografía histórica del Boletín.
-
 ### Paso 2. Parseo del XML y extracción de Capa A y Capa B
 
 ```powershell
@@ -191,9 +191,9 @@ Opciones: `--out-dir` (por defecto `src-data`), `--output` (por defecto `src-dat
 
 El parser lee cada `src-data/boe/*.xml.gz` y escribe `src-data/parsed_corpus.json` con:
 
-- **Estado y partición estructural** de cada norma: `law_id` denso `0..N-1`, estado (`active`, `repealed`, `annulled`, `expired`) y bloques vigentes/inactivos al corte con su designación codificada y su vigencia (`select_version` descarta los bloques cuya versión más antigua tiene vigencia posterior a `fecha_corte`: `1.034` bloques futuros descartados).
+- **Estado y partición estructural** de cada norma: `law_id` denso `0..N-1`, estado (`active`, `repealed`, `annulled`, `expired`) y bloques existentes al corte (activos o derogados) con su designación codificada y su vigencia (`select_version` descarta los bloques cuya versión más antigua tiene vigencia posterior a `fecha_corte`: `1.034` bloques futuros descartados).
 - **Capa A:** relaciones oficiales del nodo `<analisis>`, extraídas en la misma pasada XML.
-- **Capa B:** citas del articulado vigente, excluyendo por estructura XML los subárboles `<blockquote>`, las clases de nota editorial (`nota_pie`, `nota_pie_2`, `nota_inicial`, `textoCompleto` y cualquier clase que empiece por `nota`) y los bloques con `id="no"` o `tipo` en `{firma, nota_inicial}`.
+- **Capa B:** citas del texto consolidado al corte, excluyendo por estructura XML los subárboles `<blockquote>`, las clases de nota editorial (`nota_pie`, `nota_pie_2`, `nota_inicial`, `textoCompleto` y cualquier clase que empiece por `nota`) y los bloques con `id="no"` o `tipo` en `{firma, nota_inicial}` (las citas procedentes de normas inactivas se contabilizan aparte en `outgoing_from_inactive_law`).
 - **Duplicados de designación**, separando preceptos (`duplicates`, verificados después en Lean) de cabeceras jerárquicas (`heading_duplicates`).
 
 Salida esperada:
@@ -235,11 +235,10 @@ Salida esperada: `8.878` normas, `2.565` teoremas generados, `888` *shards* de �
 
 ### Paso 4. Compilación en frío
 
-Parte de una compilación limpia para medir el coste real:
+Parte de una compilación limpia para medir el coste real (si instalaste `elan` en una ruta personalizada, asegúrate de tener `ELAN_HOME` definido en la sesión):
 
 ```powershell
-$env:ELAN_HOME = "H:\elan"
-Remove-Item -Recurse -Force .lake\build
+Remove-Item -Recurse -Force .lake\build -ErrorAction SilentlyContinue
 cmd /c "lake build EsLaw Gen > results\build-log.txt 2>&1"
 if ($LASTEXITCODE -ne 0) { throw "build fallido" }
 ```
@@ -252,7 +251,7 @@ Referencia real en un equipo de `6` núcleos: `3.567` trabajos y `302,82 s`, con
 
 Conserva la salida en `results/build-log.txt`: `tools/export_results.py` la lee para registrar el número de trabajos y su SHA-256 en `results/metadata.json` (busca la última aparición de `(N jobs)`).
 
-### Paso 5. Puerta de verificación integral
+### Paso 5. Comprobación integral de verificación
 
 ```powershell
 python tools/verify_build.py
@@ -262,10 +261,10 @@ Opciones: `--summary` (por defecto `src-data/gen_summary.json`), `--parsed` (por
 
 Comprueba, en este orden:
 
-1. **Anti-atajos:** `0` apariciones de `sorry`, `axiom`, `native_decide`, `maxHeartbeats 0` y `debug.skipKernelTC` en el código Lean y `lakefile.toml`, ignorando comentarios.
+1. **Ausencia de atajos:** `0` apariciones de `sorry`, `axiom`, `native_decide`, `maxHeartbeats 0` y `debug.skipKernelTC` en el código Lean y `lakefile.toml`, ignorando comentarios.
 2. **Compilación:** `lake build EsLaw Gen` termina con código `0`.
 3. **`#print axioms`:** `2.603/2.603` teoremas comprobados (`38` de `EsLaw` + `2.565` de `Gen`) que solo usan `propext`, `Classical.choice` y `Quot.sound`; la salida no puede contener `sorryAx`, `Lean.ofReduceBool` ni `Lean.trustCompiler`.
-4. **Invariante contable y correspondencia 1-a-1 de testigos:** cada relación de Capa A y cada cita de Capa B cae en exactamente una categoría, las sumas cuadran al `100 %`, y cada enunciado y testigo emitido en `Gen/Proofs/*` se verifica 1-a-1 frente a `src-data/parsed_corpus.json` (rechazando pruebas triviales o testigos duplicados/inconsistentes). Total: `62.684` obligaciones únicas.
+4. **Invariante contable y correspondencia uno a uno de testigos:** cada relación de Capa A y cada cita de Capa B cae en exactamente una categoría, las sumas cuadran al `100 %`, y cada enunciado y testigo emitido en `Gen/Proofs/*` se verifica uno a uno frente a `src-data/parsed_corpus.json` (rechazando pruebas triviales o testigos duplicados/inconsistentes). Total: `62.684` obligaciones únicas.
 
 Salida esperada (resumida):
 
@@ -344,8 +343,8 @@ Ejecuta los dos lotes por separado y no los mezcles: el aislamiento es lo que da
 
 | Lote | Casos | Normas distintas (lote auditado) | Normas distintas (CSV actuales) | Directorio |
 | :--- | ---: | ---: | ---: | :--- |
-| `dev` | `240` (`60` por categoría) | `171` *(corte pre-limpieza)* | `175` | `src-data/audit/dev/` |
-| `holdout` | `240` (`60` por categoría) | `163` *(lote auditado Hito 4)* | `162` *(`238/240` filas idénticas)* | `src-data/audit/holdout/` |
+| `dev` | `240` (`60` por categoría) | `171` *(antes de las correcciones)* | `175` | `src-data/audit/dev/` |
+| `holdout` | `240` (`60` por categoría) | `163` *(corte auditado)* | `162` *(`238/240` filas idénticas)* | `src-data/audit/holdout/` |
 
 La intersección de normas origen entre ambos lotes es `0` en las cuatro categorías (si bien `2` normas —`BOE-A-2000-323` y `BOE-A-2007-7786`— fueron consultadas como destino XML en `dev` antes de aparecer como origen en `holdout`). En cada directorio se escriben `dangling.json`, `inactive.json`, `duplicate.json`, `unresolved.json` y `manifest.json`; el manifiesto registra la población de cada estrato (`population_split`), la semilla y el tamaño de muestra. El recuento de normas distintas por lote, la distinción `population_total` vs. `population_split`, las `2` filas sustituidas tras el filtro de bloques futuros y la comprobación de intersección vacía están registrados en [`results/audit-summary.json`](results/audit-summary.json).
 
@@ -360,7 +359,7 @@ python tools/lint_proyecto.py examples/proyecto-defectos-combinados.json
 
 Opciones: `--proposal RUTA` (alternativa al argumento posicional; no se pueden usar ambos), `--json` (informe estructurado por salida estándar), `--parsed` (por defecto `src-data/parsed_corpus.json`), `--summary` (por defecto `src-data/gen_summary.json`), `--root` (por defecto, el directorio actual), `--skip-lean` (análisis estructural sin invocar al kernel), `--keep-lean RUTA` (guarda el módulo Lean generado y lo verifica desde disco) y `--max-impact N` (referencias mostradas por acción; por defecto `20`).
 
-Resultados de referencia con el corte completo endurecido:
+Resultados de referencia con la versión publicada:
 
 - `examples/reforma-ley-39-2015-impacto-inverso.json`: `2` acciones sin errores de destino, `482` citas de Capa B que quedarían rotas (`480` externas en `243` normas y `2` autorreferencias), `2` citas nuevas correctas y verificación en el kernel `OK` (`8` obligaciones en `5` teoremas: `valid=3, dangling=1, post_inactive_block=1, post_dangling=1, post_valid=2`). Tarda unos `5–6 s` (`0,81 s` en el kernel Lean).
 - `examples/proyecto-defectos-combinados.json`: `3` errores de acción (`target_precept_missing`, `target_law_inactive`, `target_precept_already_exists`), `3` citas nuevas rotas o inactivas (`inactive_law_block`, `inactive_block`, `dangling`) y verificación en el kernel `OK` (`12` obligaciones en `7` teoremas: `valid=2, inactive_law=1, inactive_law_block=2, inactive_block=1, dangling=2, post_dangling=1, post_valid=3`). Tarda unos `5–6 s` (`0,84 s` en el kernel Lean).
@@ -408,8 +407,8 @@ Corte de referencia `2026-12-12T21:09:49Z`, equipo de `6` núcleos. Los tiempos 
 | 2. Parseo | `python tools/parse_boe.py` | `parsed_corpus.json` (`351 MB`) | no registrado |
 | 3. Generación | `python tools/generate_lean.py` | `1.776` módulos, `gen_summary.json` | no registrado |
 | 4. Compilación | `lake build EsLaw Gen` | `3.567` trabajos, `build-log.txt` | `302,82 s` |
-| 5. Verificación | `python tools/verify_build.py` | `2.603` teoremas limpios, testigos 1-a-1 e invariante `OK` | `10,7 s` con la compilación en caché |
-| 6. Exportación | `python tools/export_results.py` | `9` artefactos + `metadata.json` | no registrado |
+| 5. Verificación | `python tools/verify_build.py` | `2.603` teoremas limpios, testigos uno a uno e invariante `OK` | `10,7 s` con la compilación en caché |
+| 6. Exportación | `python tools/export_results.py` | `6` ficheros generados + `3` registrados (`build-log.txt`, `bench-scale.json`, `audit-summary.json`) en `metadata.json` | no registrado |
 | 7. Auditoría | `python tools/sample_audit.py --split {dev,holdout} …` | `240 + 240` casos en `src-data/audit/` | no registrado |
 | 8. Linter | `python tools/lint_proyecto.py <propuesta>.json` | informe y código de salida | `~5,7 s` por ejemplo (`~0,8 s` kernel) |
 | 9. Escala | `python tools/bench_scale.py` | `results/bench-scale.json` | `100,4 s` (`2k`), `394,0 s` (`9k`) |
@@ -428,10 +427,10 @@ Corte de referencia `2026-12-12T21:09:49Z`, equipo de `6` núcleos. Los tiempos 
 | Teoremas comprobados con `#print axioms` | `2.603` (`38` + `2.565`) | `results/counts.json` |
 | Obligaciones únicas demostradas | `62.684` | `results/counts.json` |
 | Trabajos de compilación | `3.567` | `results/metadata.json`, `results/build-log.txt` |
-| Normas distintas en `dev` / `holdout` | `171` pre-limpieza (`175` actuales) / `163` auditadas (`162` actuales) | `results/audit-summary.json` |
+| Normas distintas en `dev` / `holdout` | `171` iniciales (`175` actuales) / `163` auditadas (`162` actuales) | `results/audit-summary.json` |
 | Casos auditados | `240` + `240` (`238/240` *holdout* idénticos actuales) | `results/audit-summary.json` |
 | Precisión ponderada de `inactive` en *holdout* | `97,8 %` | `results/audit-summary.json` |
 | Fidelidad estructural de `duplicate` en *holdout* | `96,7 %` | `results/audit-summary.json` |
-| Resoluciones correctas de `unresolved` en *holdout* | `65,0 %` | `results/audit-summary.json` |
+| Abstenciones correctas en `unresolved` (*holdout*) | `65,0 %` | `results/audit-summary.json` |
 
 La interpretación de cada categoría, las tasas de precisión con intervalos de Wilson al `95 %` y los límites conocidos del extractor están documentados en [`VERIFICATION.md`](VERIFICATION.md). En resumen: las `62.684` obligaciones y los `2.603` teoremas demuestran la coherencia estructural del modelo extraído del XML; la calidad de la extracción en lenguaje natural se mide empíricamente con la auditoría de la muestra reservada.

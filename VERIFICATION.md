@@ -1,6 +1,6 @@
 # Verificación formal y auditoría de precisión
 
-Este documento detalla qué demuestra el kernel de Lean 4 en `lean-derecho-espanol`, qué queda fuera de la garantía formal, cómo se separan las capas del corpus oficial del Boletín Oficial del Estado (BOE) y cuál es la precisión medida empíricamente sobre una muestra reservada (*holdout*) de normas nunca vistas durante el ajuste del extractor.
+Este documento detalla qué demuestra el kernel de Lean 4 en `lean-derecho-espanol`, qué queda fuera de la garantía formal, cómo se separan las capas del corpus oficial del Boletín Oficial del Estado (BOE) y cuál es la precisión medida empíricamente sobre una muestra reservada (*holdout*, con 0 normas de origen compartidas con el lote de ajuste).
 
 - **Fuente de verdad:** API oficial de Datos Abiertos del BOE (legislación consolidada estatal, `8.878` normas).
 - **Fecha de corte del corpus:** `2026-12-12T21:09:49Z`.
@@ -17,28 +17,28 @@ Separar con exactitud la frontera entre lo demostrado mecánicamente por el kern
 
 El núcleo formal está compuesto por cuatro módulos escritos a mano (`EsLaw/Basic.lean`, `EsLaw/Index.lean`, `EsLaw/Faults.lean` y `EsLaw/Verify.lean`, reexportados por `EsLaw.lean`) y por `1.776` módulos generados de forma determinista (`888` *shards* de índice en `Gen/Index/Shard_*.lean` y `888` *shards* de pruebas en `Gen/Proofs/Shard_*.lean`).
 
-1. **Sin texto legal ni `String` en el kernel.** Normas, designaciones estructurales y estados de vigencia se codifican en enteros naturales (`Nat`) sin cajas en plataformas de 64 bits:
+1. **Sin texto legal ni `String` en el kernel.** Normas, designaciones estructurales y estados de vigencia se codifican como enteros naturales compactos (`Nat`):
    - `LawId := Nat`: índice denso por norma consolidada.
    - `DesigCode := Nat` (48 bits empaquetados por `encodeDesig` en `EsLaw/Basic.lean`: `kind` en 4 bits, `num` en 16 bits, `suffix` en 8 bits, `sub` en 12 bits y `letter` en 8 bits), con inyectividad demostrada en `encodeDesig_injective` y proyecciones verificadas (`desigKind_encode`, `desigNum_encode`, `desigSuffix_encode`, `desigSub_encode`, `desigLetter_encode`).
    - `BlockEntry := Nat` (49 bits empaquetados por `packBlock`: `desig * 2` para bloques activos y `desig * 2 + 1` para bloques inactivos), con equivalencias demostradas (`eq_active_pack_iff`, `eq_inactive_pack_iff`, `ne_active_pack_iff`, `ne_both_packs_iff`).
-2. **Partición completa por norma (`LawPartition`).** En `EsLaw/Index.lean`, cada norma se representa como su partición de bloques vigentes/inactivos al corte troceada en listas pequeñas (`chunks : List (List BlockEntry)`), junto con su estado vital (`LawStatus`: `active`, `repealed`, `annulled`, `expired`). El lema `LawPartition.getBlock?_mem` enlaza cualquier acceso por coordenadas `(chunkIdx, blockIdx)` con la pertenencia real `HasBlock`.
+2. **Partición completa por norma (`LawPartition`).** En `EsLaw/Index.lean`, cada norma se representa como su partición de bloques existentes al corte (activos o derogados, excluidos los de entrada en vigor futura) troceada en listas pequeñas (`chunks : List (List BlockEntry)`), junto con su estado vital (`LawStatus`: `active`, `repealed`, `annulled`, `expired`). El lema `LawPartition.getBlock?_mem` enlaza cualquier acceso por coordenadas `(chunkIdx, blockIdx)` con la pertenencia real `HasBlock`.
 3. **Proposiciones semánticas y exclusión mutua (`EsLaw/Faults.lean`).** El núcleo define seis predicados sobre `LawPartition`:
    - `ValidRef`: norma activa con un bloque activo de la designación citada (en Capa B, las remisiones a apartados y letras se normalizan al bloque contenedor del precepto).
    - `InactiveLawRef`: norma destino inactiva (derogada, anulada o de vigencia agotada).
    - `InactiveLawBlockRef`: norma destino inactiva que contiene un bloque con la designación citada.
    - `InactiveBlockRef`: norma activa que contiene un bloque inactivo de la designación citada **y** ningún bloque activo con esa misma designación en toda su partición `p.chunks`.
-   - `DanglingRef`: norma activa cuya partición `p.chunks` —es decir, los bloques con designación reconocida y vigentes al corte— no contiene ningún bloque (ni activo ni inactivo) con la designación citada. Quedan fuera de `p.chunks` los `21.648` bloques sin designación reconocida, los `180` bloques no estructurales (`skipped_blocks_total = 21.828`) y los `1.034` bloques con vigencia futura posterior al corte (`−1.030` bloques efectivos respecto al corte previo, pues `4` carecían ya de designación reconocida; `0` bloques sin versión).
+   - `DanglingRef`: norma activa cuya partición `p.chunks` —es decir, los bloques con designación reconocida existentes al corte (activos o derogados)— no contiene ningún bloque (ni activo ni inactivo) con la designación citada. Quedan fuera de `p.chunks` los `21.648` bloques sin designación reconocida, los `180` bloques no estructurales (`skipped_blocks_total = 21.828`) y los `1.034` bloques con entrada en vigor posterior al corte (`−1.030` bloques efectivos respecto al corte de la auditoría, pues `4` carecían ya de designación reconocida; `0` bloques sin versión).
    - `DuplicateDesig`: norma activa con dos posiciones distintas `(c1, i1) ≠ (c2, i2)` que albergan bloques activos con la misma designación.
 
-   **Alcance exacto de la exclusión mutua:** seis teoremas de `EsLaw/Faults.lean` (`not_valid_and_inactiveLaw`, `not_valid_and_inactiveBlock`, `not_valid_and_dangling`, `not_inactiveBlock_and_dangling`, `not_inactiveBlock_and_inactiveLaw`, `not_dangling_and_inactiveLaw`) demuestran la exclusión mutua por pares únicamente entre los **4** predicados de resultado de resolución (`ValidRef`, `InactiveLawRef`, `InactiveBlockRef`, `DanglingRef`). En cambio, `InactiveLawBlockRef → InactiveLawRef` es una implicación (no exclusión) y `DuplicateDesig` pertenece a otra familia que puede coexistir con `ValidRef`. La partición exhaustiva y excluyente de todas las citas del corpus en categorías la comprueba la puerta contable en Python (`tools/verify_build.py`).
+   **Alcance exacto de la exclusión mutua:** seis teoremas de `EsLaw/Faults.lean` (`not_valid_and_inactiveLaw`, `not_valid_and_inactiveBlock`, `not_valid_and_dangling`, `not_inactiveBlock_and_dangling`, `not_inactiveBlock_and_inactiveLaw`, `not_dangling_and_inactiveLaw`) demuestran la exclusión mutua por pares únicamente entre los **4** predicados de resultado de resolución (`ValidRef`, `InactiveLawRef`, `InactiveBlockRef`, `DanglingRef`). En cambio, `InactiveLawBlockRef → InactiveLawRef` es una implicación (no exclusión) y `DuplicateDesig` pertenece a otra familia que puede coexistir con `ValidRef`. La clasificación exhaustiva y excluyente de todas las citas del corpus en categorías la verifica la comprobación contable en Python (`tools/verify_build.py`).
 4. **Comprobadores computables y puentes de corrección (`EsLaw/Verify.lean`).** Cada clase de obligación dispone de un comprobador booleano sin sobrecarga de clases de tipos y de su teorema puente de corrección:
    - Comprobación de estado en $O(1)$: `checkInactiveLawRef_sound`.
    - Testigos locales por recorrido de lista con `getBlock?`: `checkValidRef_sound` y `checkInactiveLawBlockRef_sound` en $O(\text{chunkIdx} + \text{blockIdx})$, y `checkDuplicateDesig_sound` en $O(c_1 + i_1 + c_2 + i_2)$.
-   - Recorrido exhaustivo sobre la partición `p.chunks` de la norma destino: `checkInactiveBlockRef_sound` (via `chunksHaveNoEntry_sound`) y `checkDanglingRef_sound` (via `chunksHaveNoDesig_sound`).
+   - Recorrido exhaustivo sobre la partición `p.chunks` de la norma destino: `checkInactiveBlockRef_sound` (vía `chunksHaveNoEntry_sound`) y `checkDanglingRef_sound` (vía `chunksHaveNoDesig_sound`).
    - Combinadores por lotes (`checkValidBatch_sound`, `checkInactiveLawBatch_sound`, `checkInactiveLawBlockBatch_sound`, `checkInactiveBlockBatch_sound`, `checkDanglingBatch_sound`, `checkDuplicateBatch_sound`) descargados en los *shards* generados mediante `decide +kernel` en lotes acotados.
-5. **Integridad de la compilación, testigos y axiomas.** La puerta de verificación (`tools/verify_build.py`) comprueba sobre la compilación completa:
+5. **Integridad de la compilación, testigos y axiomas.** La comprobación integral (`tools/verify_build.py`) verifica sobre la compilación completa:
    - **`62.684` obligaciones únicas demostradas** (`54.523` `valid`, `1.427` `inactive_law`, `3.373` `inactive_law_block`, `2.058` `inactive_block`, `449` `dangling` y `854` `duplicate`).
-   - **Correspondencia 1-a-1 de enunciados y testigos:** valida cada teorema y cada testigo emitido en `Gen/Proofs/*` frente a `src-data/parsed_corpus.json`, rechazando pruebas triviales o testigos duplicados/inconsistentes.
+   - **Correspondencia uno a uno de enunciados y testigos:** valida cada teorema y cada testigo emitido en `Gen/Proofs/*` frente a `src-data/parsed_corpus.json`, rechazando pruebas triviales o testigos duplicados/inconsistentes.
    - **`2.603/2.603` teoremas comprobados con `#print axioms` limpios** (`2.565` teoremas generados en `Gen/Proofs/*` + `38` teoremas públicos en `EsLaw/*`), usando exclusivamente axiomas estándar del núcleo de Lean (`propext`, `Classical.choice`, `Quot.sound`), sin `sorryAx`, `Lean.ofReduceBool` ni `Lean.trustCompiler`.
    - **Cero atajos en código fuente y configuración:** `0` `sorry`, `0` `axiom`, `0` `native_decide`, `0` `maxHeartbeats 0` y `0` opciones `debug.skipKernelTC`.
    - **Compilación en frío (`lake build EsLaw Gen`):** `3.567` trabajos completados sin errores (registrado en [`results/build-log.txt`](results/build-log.txt); referencia de `302,82 s` en equipo de `6` núcleos).
@@ -64,7 +64,7 @@ Precisamente para medir con rigor la calidad de esa capa heurística en Python s
 El pipeline mantiene separadas en todo momento las dos fuentes de relaciones que ofrece la API consolidada del BOE:
 
 - **Capa A (`/analisis`):** relaciones normativas declaradas oficialmente por el BOE en el nodo `<analisis>` de cada norma. No se mezclan nunca con las citas extraídas del articulado. Total: **`73.863`** relaciones.
-- **Capa B (articulado vigente):** remisiones normativas extraídas del texto consolidado vigente al corte de los bloques activos de las normas estatales. Total tras el endurecimiento actual: **`296.854`** citas.
+- **Capa B (texto consolidado al corte):** remisiones normativas extraídas del texto consolidado existente al corte en las normas estatales (las citas procedentes de normas inactivas se contabilizan aparte en `outgoing_from_inactive_law`). Total: **`296.854`** citas.
 
 ### 2.2. Exclusión estructural de notas editoriales y bloques no vigentes al corte
 
@@ -72,7 +72,7 @@ Las versiones consolidadas del BOE intercalan notas editoriales (avisos de derog
 
 - `version_text` y `_collect_text` omiten por completo los subárboles `<blockquote>` y cualquier elemento con clase en `NOTE_CLASSES` (`nota_pie`, `nota_pie_2`, `nota_inicial`, `textoCompleto`) o cuyo nombre de clase comience por `nota`.
 - Se descartan los bloques completos con `id="no"` o cuyo atributo `tipo` pertenezca a `EXCLUDED_TIPOS` (`firma`, `nota_inicial`), así como bloques no estructurales (`180`) y sin designación reconocida (`21.648`; `skipped_blocks_total = 21.828`).
-- `parse_boe.select_version` descarta los bloques cuya versión más antigua tiene fecha de vigencia posterior a `fecha_corte` (`2026-12-12T21:09:49Z`): **`1.034`** bloques futuros descartados (`−1.030` bloques efectivos respecto al corte previo, pues `4` ya carecían de designación reconocida; `0` bloques sin versión). De las `42` normas afectadas, `23` quedan con `0` bloques vigentes al corte (`96` normas con `0` bloques en total en el corpus, `69` de ellas vigentes).
+- `parse_boe.select_version` descarta los bloques cuya versión más antigua tiene fecha de vigencia posterior a `fecha_corte` (`2026-12-12T21:09:49Z`): **`1.034`** bloques futuros descartados (`−1.030` bloques efectivos respecto al corte de la auditoría, pues `4` ya carecían de designación reconocida; `0` bloques sin versión). De las `42` normas afectadas, `23` quedan con `0` bloques vigentes al corte (`96` normas con `0` bloques en total en el corpus, `69` de ellas vigentes).
 - El texto literal de las citas y los enlaces al BOE se conservan únicamente en los ficheros CSV de `results/`, nunca en el código Lean.
 
 ### 2.3. Invariante contable exacto (100 %)
@@ -87,7 +87,7 @@ Cada ejecución exige que se cumpla el invariante contable de extremo a extremo 
 | | `outgoing_from_inactive_law` | 15.979 | 21,63 % |
 | | `unresolved_missing_target` | 600 | 0,81 % |
 | | **Total Capa A** | **73.863** | **100,00 %** |
-| **Capa B** (articulado vigente) | `valid` | 157.960 | 53,21 % |
+| **Capa B** (texto consolidado) | `valid` | 157.960 | 53,21 % |
 | | `dangling` | 506 | 0,17 % |
 | | `inactive_block` | 3.490 | 1,18 % |
 | | `inactive_law` | 36 | 0,01 % |
@@ -111,11 +111,15 @@ Para evaluar la precisión real del extractor sin sobreajustar las reglas a los 
      -> 1: holdout
    ```
 
-   Como la asignación depende exclusivamente del identificador BOE de la norma origen, ninguna norma puede cambiar de partición al regenerar `results/`. La intersección verificada entre los lotes muestreados `dev` (`171` normas distintas en el corte pre-limpieza auditado; al re-ejecutar `tools/sample_audit.py --split dev` sobre los CSV post-limpieza actuales se obtienen `175` normas distintas) y `holdout` (`163` normas distintas en el lote auditado; `162` al remuestrear sobre los CSV endurecidos actuales) es exactamente **`0` normas origen**, tanto globalmente como en cada una de las cuatro categorías.
+   Como la asignación depende exclusivamente del identificador BOE de la norma origen, ninguna norma puede cambiar de partición al regenerar `results/`. La intersección verificada entre los lotes muestreados `dev` (`171` normas distintas en el corte inicial auditado; al re-ejecutar `tools/sample_audit.py --split dev` sobre los CSV publicados se obtienen `175` normas distintas) y `holdout` (`163` normas distintas en el lote auditado; `162` al remuestrear sobre los CSV publicados) es exactamente **`0` normas origen**, tanto globalmente como en cada una de las cuatro categorías.
 
    **Matiz de aislamiento sobre destinos XML compartidos:** la partición garantiza intersección `0` **por norma origen** (`source_boe_id`/`boe_id`), pero no aísla destinos XML compartidos. En la auditoría manual, `2` normas fueron consultadas como destino XML citado en casos de `dev` antes de aparecer como norma origen en `holdout`: **[BOE-A-2000-323](https://www.boe.es/buscar/act.php?id=BOE-A-2000-323)** (*Ley 1/2000, de Enjuiciamiento Civil*) y **[BOE-A-2007-7786](https://www.boe.es/buscar/act.php?id=BOE-A-2007-7786)** (*Ley Orgánica 4/2007, de modificación de la LOU*).
-2. **Tamaño de muestra, poblaciones y estratificación.** Con semilla fija `--seed 20260401` y `--per-category 60`, se extrajeron **`240` casos en `dev`** y **`240` casos en `holdout`** (**`480` casos totales**), contrastados uno a uno contra el XML consolidado oficial del BOE:
-   - En las tablas y en [`results/audit-summary.json`](results/audit-summary.json) se distinguen explícitamente `population_split` (tamaño de la partición `dev` o `holdout` de la que se extrae la muestra: `51.733` en `dev` pre-limpieza y `44.486` en `holdout` auditado —`44.393` tras el filtro de futuros—) frente a `population_total` (suma del corpus completo en las 4 categorías auditadas: `98.857` pre-limpieza, `91.192` en el corte auditado de Hito 4 y `91.005` en el corpus endurecido actual).
+2. **Tamaño de muestra, poblaciones y estratificación.** Con semilla fija `--seed 20260401` y `--per-category 60`, se extrajeron **`240` casos en `dev`** y **`240` casos en `holdout`** (**`480` casos totales**), contrastados uno a uno contra el XML consolidado oficial del BOE. En las tablas y en [`results/audit-summary.json`](results/audit-summary.json) se distinguen explícitamente `population_split` (tamaño de la partición de muestreo) y `population_total` (suma del corpus completo en las 4 categorías auditadas):
+
+   | Magnitud | Antes de las correcciones (`dev`) | Corte auditado en *holdout* | Versión publicada (sin futuros) |
+   | :--- | ---: | ---: | ---: |
+   | `population_split` (partición muestreada) | 51.733 (`dev`) | 44.486 (`holdout`) | 44.393 (`holdout`) |
+   | `population_total` (4 categorías del corpus) | 98.857 | 91.192 | 91.005 |
    - Tope máximo de `3` casos por norma dentro de cada categoría (`PER_LAW_CAP = 3`) para evitar que una sola norma domine la muestra.
    - Cuota mínima de `10` casos para la subcategoría minoritaria `inactive_law` dentro de `inactive` (`INACTIVE_LAW_MIN_QUOTA = 10`), compensada después mediante ponderación poblacional por estratos.
    - Reparto equilibrado `30/30` entre `unresolved_ambiguous` y `unresolved_external`.
@@ -130,7 +134,7 @@ Para evaluar la precisión real del extractor sin sobreajustar las reglas a los 
 
 ## 4. Falsos positivos sistemáticos detectados en *dev*, correcciones aplicadas y evolución del corpus
 
-### 4.1. Diagnóstico inicial sobre la muestra `dev` (pre-limpieza, $n = 60$ por categoría)
+### 4.1. Diagnóstico inicial sobre la muestra `dev` (antes de las correcciones, $n = 60$ por categoría)
 
 | Categoría | Población `dev` (`split`) / total corpus | Veredictos en muestra `dev` ($n = 60$) | Hallazgo principal |
 | :--- | ---: | :--- | :--- |
@@ -141,7 +145,7 @@ Para evaluar la precisión real del extractor sin sobreajustar las reglas a los 
 
 ### 4.2. Correcciones aplicadas en `tools/parse_boe.py`
 
-A partir exclusivamente del análisis de `dev`, se corrigieron los siguientes patrones sistemáticos (transición histórica de Hito 4):
+A partir exclusivamente del análisis de `dev`, se corrigieron los siguientes patrones sistemáticos:
 
 - **Contextos modificativos y entrecomillados (`19/60` en `dangling`):** los deícticos («esta/presente ley», «este código») dentro de redacciones modificativas o comillas angulares dejan de atribuirse a la norma modificadora.
 - **Reglamentos y leyes habilitantes (`7/60` en `dangling`):** las construcciones del tipo «Reglamento de la Ley X aprobado por Real Decreto Y» se resuelven al Real Decreto Y y no a la Ley X.
@@ -150,11 +154,11 @@ A partir exclusivamente del análisis de `dev`, se corrigieron los siguientes pa
 - **Normalización XML y sintaxis de designaciones (`4/60` + `2/60` + `2/60` + `1/60` en `dangling`):** concatenación limpia de etiquetas `<span>` inline que partían palabras (`Real De creto-ley`), coma tras `Ley Orgánica,`, designaciones límite (`Art 158-159`, `Artículo único`, ordinal ausente, `. dos`), eliminación de `\b` tras paréntesis de cierre en `EU_MENTION_RE`, filtrado de homónimos autonómicos (País Vasco) y validación de la fecha `de <día> de <mes>` en homónimos.
 - **Vigencia de bloques y origen de citas (`inactive` y `duplicate`):** detección de derogaciones parentéticas del tipo «(Derogado) Se deroga por…» en `block_inactive` (`+4.768` bloques inactivos detectados, eliminando el FP de `BOE-A-1963-5030` `a3`), exclusión de citas emitidas desde bloques caducados de normas vigentes, tratamiento correcto de comas de apartado en singular (`artículo 34, 2,`) y protección de disposiciones propias no cualificadas frente a normas mencionadas después.
 
-Posteriormente, en el **endurecimiento del corte temporal**, se corrigió `parse_boe.select_version` para descartar los bloques cuya versión más antigua tiene fecha de vigencia posterior a `fecha_corte` (`1.034` bloques futuros descartados, reducción neta de `−1.030` bloques efectivos sobre `42` normas).
+Posteriormente, en una **corrección posterior del corte temporal**, se ajustó `parse_boe.select_version` para descartar los bloques cuya versión más antigua tiene fecha de vigencia posterior a `fecha_corte` (`1.034` bloques futuros descartados, reducción neta de `−1.030` bloques efectivos sobre `42` normas).
 
-### 4.3. Evolución global del corpus: pre-limpieza → Hito 4 (auditoría *holdout*) → corte endurecido actual
+### 4.3. Evolución global del corpus: antes de las correcciones → corte auditado en *holdout* → versión publicada
 
-| Métrica | Pre-limpieza (`dev`) | Hito 4 histórico (lote *holdout*) | Endurecido actual (`counts.json`) | Variación actual vs. Hito 4 |
+| Métrica | Antes de las correcciones (`dev`) | Corte de la auditoría *holdout* | Versión publicada (`counts.json`) | Variación publicada vs. corte auditado |
 | :--- | ---: | ---: | ---: | ---: |
 | **Normas estatales** (vigentes / derogadas / anuladas / vigencia agotada) | 8.878 (6.865 / 1.579 / 16 / 418) | 8.878 (6.865 / 1.579 / 16 / 418) | **8.878** (6.865 / 1.579 / 16 / 418) | 0 (`0` errores descarga, `0` sin `<analisis>`) |
 | **Bloques totales** | 294.527 | 294.527 | **293.497** | −1.030 (`1.034` futuros descartados) |
@@ -162,7 +166,7 @@ Posteriormente, en el **endurecimiento del corte temporal**, se corrigió `parse
 | **Duplicados de preceptos** (únicos / apariciones) | 864 / 2.635 | 854 / 2.614 | **854 / 2.614** | 0 / 0 |
 | Cabeceras jerárquicas duplicadas (únicas / apariciones) | 4.018 / 15.060 | 4.018 / 15.060 | **4.005 / 15.018** | −13 / −42 |
 | **Capa A (`/analisis`) total** | 73.863 | 73.863 | **73.863** | 0 |
-| **Capa B (articulado vigente) total** | 301.119 | 298.383 | **296.854** | −1.529 |
+| **Capa B (texto consolidado) total** | 301.119 | 298.383 | **296.854** | −1.529 |
 | Capa B · `valid` | 154.300 | 159.302 | **157.960** | −1.342 |
 | Capa B · `dangling` | 1.358 | 506 | **506** | 0 *(−3 futuros / +3 destino futuro)* |
 | Capa B · `inactive_block` | 1.904 | 3.491 | **3.490** | −1 |
@@ -180,13 +184,13 @@ Posteriormente, en el **endurecimiento del corte temporal**, se corrigió `parse
 
 ## 5. Precisión medida en la muestra reservada *holdout*
 
-Tras cerrar la limpieza guiada por `dev` (corte Hito 4), se generó y auditó manualmente el lote reservado *holdout* ($n = 60$ por categoría, `240` casos sobre `163` normas origen nunca vistas).
+Tras cerrar la limpieza guiada por `dev`, se generó y auditó manualmente el lote reservado *holdout* ($n = 60$ por categoría, `240` casos sobre `163` normas de origen distintas, sin solapamiento de origen con `dev`).
 
-**Impacto del filtro posterior de bloques con vigencia futura sobre la muestra *holdout*:** al regenerar la muestra *holdout* sobre los CSV actuales endurecidos (`1.034` bloques futuros descartados, `−1.030` efectivos), **`238` de las `240` filas (`99,17 %`) son idénticas** al lote auditado y solo **cambian `2` filas (`0,83 %`)**, que no se han re-auditado:
+**Impacto del filtro posterior de bloques con vigencia futura sobre la muestra *holdout*:** al regenerar la muestra *holdout* sobre los CSV publicados (`1.034` bloques futuros descartados, `−1.030` efectivos), **`238` de las `240` filas (`99,17 %`) son idénticas** al lote auditado y solo **cambian `2` filas (`0,83 %`)**, que no se han re-auditado:
 - En `dangling`: sale `BOE-A-2026-24928` (`dd`) y entra `BOE-A-2021-21653` (`a1-11`).
 - En `unresolved`: sale `BOE-A-2026-19849` (`a5`) y entra `BOE-A-2010-11157` (`dfcuaa`).
 
-Las poblaciones actuales del split *holdout* / corpus completo tras el filtro de futuros son `377 / 506` en `dangling`, `6.275 / 12.857` en `inactive`, `335 / 854` en `duplicate` y `37.406 / 76.788` en `unresolved` (`162` normas distintas al remuestrear hoy). Los veredictos detallados a continuación corresponden a los `240` casos del lote *holdout* auditado (`238/240` vigentes sin cambios).
+Las poblaciones actuales del split *holdout* / corpus completo tras el filtro de futuros son `377 / 506` en `dangling`, `6.275 / 12.857` en `inactive`, `335 / 854` en `duplicate` y `37.406 / 76.788` en `unresolved` (`162` normas distintas al remuestrear sobre los CSV publicados). Los veredictos detallados a continuación corresponden a los `240` casos del lote *holdout* auditado (`238/240` vigentes sin cambios).
 
 ### 5.1. Resumen comparativo en *holdout* ($n = 60$ por categoría)
 
@@ -214,9 +218,9 @@ Las poblaciones actuales del split *holdout* / corpus completo tras el filtro de
   - `self=1 · artículo` (`13`): `3 VP`, `1 OE`, `9 FP`.
   - `self=1 · disposición` (`1`): `0 VP`, `0 OE`, `1 FP`.
 
-**Honestidad metodológica: efecto de tasa base y sensibilidad de criterio.**
+**Efecto de tasa base y sensibilidad de criterio.**
 
-1. **Efecto de tasa base.** Las `506` citas `dangling` representan únicamente el **`0,17 %`** de las `296.854` citas extraídas en Capa B. En un fenómeno tan infrecuente, incluso una tasa de error residual del extractor de alrededor del `0,15 %` sobre el total de citas basta para generar varios centenares de falsos positivos y dominar numéricamente la cola `dangling`, aun cuando la limpieza redujo el volumen en un `62,7 %` y multiplicó por seis la tasa de verdaderos positivos frente a `dev` (de `1,7 %` a `10,0 %`).
+1. **Efecto de tasa base.** Las `506` citas `dangling` representan únicamente el **`0,17 %`** de las `296.854` citas extraídas en Capa B. En un fenómeno tan infrecuente, incluso una tasa de error residual del extractor de alrededor del `0,15 %` sobre el total de citas basta para generar varios centenares de falsos positivos y dominar numéricamente la cola `dangling`, aun cuando la limpieza redujo el volumen en un `62,7 %` y los verdaderos positivos pasaron de `1/60` (`1,7 %`) en `dev` a `6/60` (`10,0 %`) en *holdout*.
 2. **Matiz de criterio.** Los `6 VP` corresponden a citas publicadas literalmente en el BOE que no resuelven por una errata de numeración o de norma en el texto oficial. Si se adoptase un criterio más estricto que exigiera «ningún precepto pretendido identificable por un jurista», esos 6 casos pasarían a FP; por el contrario, bajo el criterio literal de resolución estructural del texto publicado, son hallazgos auténticos verificados.
 3. **Principales patrones de FP residuales en *holdout*:** artículo propio atribuido a una norma mencionada después en la frase (`9/60`), citas a la LEC de 1881 sin fecha explícita resueltas a la LEC 1/2000 (`8/60`), citas a un Reglamento resueltas a su Ley sin fórmula «aprobado por» (`7/60`), referencias en texto modificado o entrecomillado (`6/60`) y disposiciones transitorias o finales internas atribuidas a otra norma (`5/60`).
 
@@ -224,7 +228,7 @@ Las poblaciones actuales del split *holdout* / corpus completo tras el filtro de
 
 - **[BOE-A-2010-10544](https://www.boe.es/buscar/act.php?id=BOE-A-2010-10544)** (Texto refundido de la Ley de Sociedades de Capital), bloque `a2-3` (*Artículo 20 bis*) → cita el `artículo 26 bis`, inexistente en la ley (errata real publicada; debe entenderse artículo 22 bis).
 - **[BOE-A-2003-20254](https://www.boe.es/buscar/act.php?id=BOE-A-2003-20254)** (Ley 33/2003, del Patrimonio de las Administraciones Públicas), bloque `a37` (*Artículo 37*) → cita el `artículo 206 de esta Ley` cuando la LPAP concluye en el artículo 197 (errata real; corresponde al artículo 206 de la Ley Hipotecaria).
-- **[BOE-A-2012-10385](https://www.boe.es/buscar/act.php?id=BOE-A-2012-10385)** (Ley 6/2012), bloque `da` (*Disposición adicional*) → cita el `artículo 43 de esta ley` cuando la norma consta solo de 5 bloques (`aunico`; errata por el artículo 43.8 bis de la Ley 7/2010).
+- **[BOE-A-2012-10385](https://www.boe.es/buscar/act.php?id=BOE-A-2012-10385)** (Ley 6/2012), bloque `da` (*Disposición adicional*) → cita el `artículo 43 de esta ley`, pero la Ley 6/2012 tiene un artículo único (`aunico`) y no contiene ningún artículo 43 (errata por el artículo 43.8 bis de la Ley 7/2010).
 - **[BOE-A-2015-13437](https://www.boe.es/buscar/act.php?id=BOE-A-2015-13437)** (Real Decreto 1088/2015), bloque `dftercera` (*Disposición final tercera*) → cita la `disposición adicional décima` de **[BOE-A-2015-8146](https://www.boe.es/buscar/act.php?id=BOE-A-2015-8146)** (Ley 21/2015), que solo dispone de 6 disposiciones adicionales (corresponde a la DA 10.ª de la Ley 43/2003, de Montes).
 - **[BOE-A-2015-13208](https://www.boe.es/buscar/act.php?id=BOE-A-2015-13208)** (Real Decreto 1085/2015, muestra `dev`), bloque `da` (*Disposición adicional décima*) → cita el inexistente `artículo 3 quater` del propio real decreto.
 
@@ -248,7 +252,7 @@ Las poblaciones actuales del split *holdout* / corpus completo tras el filtro de
   - `mandato_modificativo`: `14` (`23,3 %` de la muestra / `27,9 %` ponderado).
   - `derogatoria_transitoria`: `6` (`10,0 %` de la muestra / `8,0 %` ponderado).
 
-**Nota de honestidad:** los `7 FP` residuales (6 en el estrato minúsculo `inactive_law` y 1 en `inactive_block`) son exclusivamente errores de atribución de norma; hubo **`0` casos** en que un bloque o norma realmente vigente fuera clasificado erróneamente como inactivo. Asimismo, buena parte de las `remision_viva` apunta a leyes históricas sustituidas por textos refundidos o sucesores (Ley 30/1992 → Ley 39/2015, Estatuto de los Trabajadores de 1995 → 2015, TRLGSS de 1994 → 2015): constituyen observaciones estructurales neutras, no necesariamente defectos jurídicos ni lagunas normativas.
+**Alcance de los falsos positivos y remisiones históricas:** los `7 FP` residuales (6 en el estrato minúsculo `inactive_law` y 1 en `inactive_block`) son exclusivamente errores de atribución de norma; hubo **`0` casos** en que un bloque o norma realmente vigente fuera clasificado erróneamente como inactivo. Asimismo, buena parte de las `remision_viva` apunta a leyes históricas sustituidas por textos refundidos o sucesores (Ley 30/1992 → Ley 39/2015, Estatuto de los Trabajadores de 1995 → 2015, TRLGSS de 1994 → 2015): constituyen observaciones estructurales neutras, no necesariamente defectos jurídicos ni lagunas normativas.
 
 **Ejemplos verificados en *holdout*:**
 
@@ -284,7 +288,7 @@ Las poblaciones actuales del split *holdout* / corpus completo tras el filtro de
 ### 5.5. Categoría `unresolved` (citas sin resolución automática)
 
 - **Resultados ($n = 60$: `30` `unresolved_ambiguous` + `30` `unresolved_external`; población *holdout* actual `37.406` / corpus `76.788`; lote auditado `37.499` / `76.973`, `59/60` filas idénticas):**
-  - **`39 VP_OK (65,0 %)`**, IC 95 % Wilson `[52,4 %, 75,8 %]` (`18/30` en `ambiguous` y `21/30` en `external`), frente al `26,7 %` en `dev` pre-limpieza.
+  - **`39 VP_OK (65,0 %)`**, IC 95 % Wilson `[52,4 %, 75,8 %]` (`18/30` en `ambiguous` y `21/30` en `external`), frente al `26,7 %` en `dev` antes de las correcciones.
   - **`1 FP_NOISE (1,7 %)`**, IC 95 % Wilson `[0,3 %, 8,9 %]` (una tabla o anexo de códigos).
   - **`20 FN_RESOLVABLE (33,3 %)`**, IC 95 % Wilson `[22,7 %, 45,9 %]` (`11/30` en `ambiguous` y `9/30` en `external`).
 
@@ -303,8 +307,8 @@ La mayoría de los `FN_RESOLVABLE` obedece a una decisión conservadora delibera
 
 ### 6.2. ¿Cómo leer cada archivo CSV de `results/` sin sobreinterpretarlo?
 
-- **[`results/dangling-refs.csv`](results/dangling-refs.csv) (`506` filas):** utilícese como **lista priorizada de candidatos**, nunca como un catálogo directo de `506` errores legales. Por el efecto de tasa base, alrededor del `10,0 %` (`[4,7 %, 20,1 %]`) son erratas reales publicadas en el BOE y otro `8,3 %` son peculiaridades estructurales del XML, mientras que cerca del `81,7 %` siguen siendo falsos positivos del extractor. Conviene revisar primero las autorreferencias (`source_boe_id == target_boe_id`, donde la tasa de `VP` en *holdout* fue superior) y contrastar siempre el enlace `boe_url`.
-- **[`results/inactive-refs.csv`](results/inactive-refs.csv) (`12.857` filas):** presenta una precisión ponderada muy alta (**`97,8 %`**). Aun así, debe leerse como un mapa de **observaciones estructurales**: distingue mediante la columna `category` entre remisiones a bloques derogados de normas vigentes (`inactive_block`: `3.490`), remisiones a bloques de leyes derogadas (`inactive_law_block`: `9.331`) y remisiones a leyes inactivas sin bloque localizado (`inactive_law`: `36`, estrato con mayor proporción de FP). Antes de calificar una fila como anomalía normativa, compruébese en `quote` y `boe_url` si se trata de una remisión viva, de un mandato modificativo histórico o de una cláusula derogatoria/transitoria.
-- **[`results/duplicate-designations.csv`](results/duplicate-designations.csv) (`854` filas):** refleja con `96,7 %` de fidelidad la existencia de dos o más bloques activos con la misma designación bajo un mismo `boe_id`. En más del `93 %` de las filas corresponde a documentos compuestos del BOE (norma aprobatoria + texto aprobado o anexos); las auténticas erratas de rotulación del BOE (`~3,3 %`) suelen reconocerse inspeccionando `xml_block_ids` consecutivos o disposiciones adicionales/finales duplicadas dentro de la misma sección.
+- **[`results/dangling-refs.csv`](results/dangling-refs.csv) (`506` filas):** utilícese como **lista priorizada de candidatos**, nunca como un catálogo directo de `506` errores legales. En la muestra reservada auditada (`n = 60`), el `10,0 %` (`6/60`, IC `[4,7 %, 20,1 %]`) fueron erratas reales publicadas en el BOE y otro `8,3 %` (`5/60`) peculiaridades estructurales del XML, mientras que el `81,7 %` (`49/60`) fueron falsos positivos del extractor. Conviene revisar primero las autorreferencias (`source_boe_id == target_boe_id`, donde la proporción de `VP` en *holdout* fue superior) y contrastar siempre el enlace `boe_url`.
+- **[`results/inactive-refs.csv`](results/inactive-refs.csv) (`12.857` filas):** presenta una estimación ponderada de precisión muy alta (**`97,8 %`**, con `88,3 %` en la muestra bruta). Aun así, debe leerse como un mapa de **observaciones estructurales**: distingue mediante la columna `category` entre remisiones a bloques derogados de normas vigentes (`inactive_block`: `3.490`), remisiones a bloques de leyes derogadas (`inactive_law_block`: `9.331`) y remisiones a leyes inactivas sin bloque localizado (`inactive_law`: `36`, estrato con mayor proporción de FP). Antes de calificar una fila como anomalía normativa, compruébese en `quote` y `boe_url` si se trata de una remisión viva, de un mandato modificativo histórico o de una cláusula derogatoria/transitoria.
+- **[`results/duplicate-designations.csv`](results/duplicate-designations.csv) (`854` filas):** refleja la existencia de dos o más bloques activos con la misma designación bajo un mismo `boe_id` (`96,7 %` de fidelidad estructural en la muestra auditada). En el lote auditado (`n = 60`), el `93,3 %` (`56/60`) correspondió a documentos compuestos del BOE (norma aprobatoria + texto aprobado o anexos) y el `3,3 %` (`2/60`) a erratas de rotulación del BOE, que suelen reconocerse inspeccionando `xml_block_ids` consecutivos o disposiciones adicionales/finales duplicadas dentro de la misma sección.
 - **[`results/capa-a-inactive.csv`](results/capa-a-inactive.csv) (`5.014` filas):** recoge exclusivamente relaciones oficiales de `<analisis>` (Capa A) entre una norma estatal vigente y otra norma estatal inactiva. Refleja metadatos de vigencia y relación publicados por el BOE, no citas extraídas por heurística textual.
 - **[`results/unresolved-refs.csv.gz`](results/unresolved-refs.csv.gz) (`76.788` filas):** documenta de forma transparente todas las citas de Capa B que el extractor prefirió no resolver (`45.151` ambiguas y `31.637` externas), junto con el motivo en la columna `reason`. Es útil para auditar la cobertura y evitar la ilusión de completitud.
