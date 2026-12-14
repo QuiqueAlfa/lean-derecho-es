@@ -1,6 +1,6 @@
 # Verificación formal y auditoría de precisión
 
-Este documento detalla qué demuestra el kernel de Lean 4 en `lean-derecho-espanol`, qué queda fuera de la garantía formal, cómo se separan las capas del corpus oficial del Boletín Oficial del Estado (BOE) y cuál es la precisión medida empíricamente sobre una muestra reservada (*holdout*, con 0 normas de origen compartidas con el lote de ajuste).
+Este documento detalla qué demuestra el kernel de Lean 4 en `lean-derecho-es`, qué queda fuera de la garantía formal, cómo se separan las capas del corpus oficial del Boletín Oficial del Estado (BOE) y cuál es la precisión medida empíricamente sobre una muestra reservada (*holdout*, con 0 normas de origen compartidas con el lote de ajuste).
 
 - **Fuente de verdad:** API oficial de Datos Abiertos del BOE (legislación consolidada estatal, `8.878` normas).
 - **Fecha de corte del corpus:** `2026-12-12T21:09:49Z`.
