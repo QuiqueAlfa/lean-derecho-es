@@ -1,0 +1,1278 @@
+/* Buscador de normas y artículos del BOE · variante B3
+ * Campo en la barra de filtros (#buscador) y panel a todo el ancho (#panelBusqueda).
+ * Estilos aislados en los dos nodos propios del componente (#bboeRaiz, #bboePanel):
+ * no tocan la posición de #buscador, de #panelBusqueda ni de la barra exterior.
+ * Sin diálogo ni fondo oscuro: el panel es una hoja de papel en el flujo de la página.
+ * Plegado, el panel está oculto (hidden) y no ocupa altura. */
+
+/* El script pone hidden al contenedor externo cuando está plegado */
+.bboe-host[hidden] {
+  display: none !important;
+}
+
+#bboeRaiz,
+#bboePanel {
+  --bboe-ink: var(--ink, #172f35);
+  --bboe-pine: var(--pine, #116253);
+  --bboe-pine-dark: #0d4b40;
+  --bboe-red: var(--red, #a23f32);
+  --bboe-red-dark: #842e23;
+  --bboe-paper: #fbf8f0;
+  --bboe-field: #fffdf8;
+  --bboe-tint: #ece8db;
+  --bboe-hover: #ebe9de;
+  --bboe-active: #e4ede7;
+  --bboe-line: var(--line, #c9caba);
+  --bboe-line-soft: rgba(201, 202, 186, 0.7);
+  --bboe-border: #97a698;
+  --bboe-muted: var(--muted, #52635d);
+  --bboe-serif: var(--serif, Georgia, 'Times New Roman', serif);
+  --bboe-sans: var(--sans, 'Segoe UI', Arial, sans-serif);
+  --bboe-mono: var(--mono, Consolas, 'Courier New', monospace);
+  --bboe-pad: 16px;
+
+  position: relative;
+  min-width: 0;
+  color: var(--bboe-ink);
+  font: 15px/1.45 var(--bboe-sans);
+  text-align: left;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+#bboeRaiz {
+  width: 100%;
+}
+
+:is(#bboeRaiz, #bboePanel) *,
+:is(#bboeRaiz, #bboePanel) *::before,
+:is(#bboeRaiz, #bboePanel) *::after {
+  box-sizing: border-box;
+}
+
+:is(#bboeRaiz, #bboePanel) [hidden],
+#bboePanel[hidden] {
+  display: none !important;
+}
+
+/* Reinicio local frente a los estilos heredados de la página */
+:is(#bboeRaiz, #bboePanel) :is(p, h3, ul, li, span, strong) {
+  margin: 0;
+  padding: 0;
+  text-transform: none;
+  letter-spacing: normal;
+  text-align: inherit;
+}
+
+:is(#bboeRaiz, #bboePanel) ul {
+  list-style: none;
+}
+
+:is(#bboeRaiz, #bboePanel) button {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+:is(#bboeRaiz, #bboePanel) button:disabled {
+  cursor: not-allowed;
+}
+
+:is(#bboeRaiz, #bboePanel) :focus-visible {
+  outline: 2px solid var(--bboe-pine);
+  outline-offset: 2px;
+}
+
+#bboeRaiz:focus:not(:focus-visible),
+:is(#bboeRaiz, #bboePanel) [data-bboe-titulo="true"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:is(#bboeRaiz, #bboePanel) [data-bboe-titulo="true"]:focus-visible {
+  outline: 2px solid var(--bboe-pine);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+:is(#bboeRaiz, #bboePanel) .bboe-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:is(#bboeRaiz, #bboePanel) .bboe-chevron,
+:is(#bboeRaiz, #bboePanel) .bboe-arrow {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Campo (lo único que vive en la barra de la página)                  */
+/* ------------------------------------------------------------------ */
+
+#bboeRaiz.is-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+#bboeRaiz .bboe-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 14rem;
+  width: 100%;
+  min-width: 0;
+}
+
+#bboeRaiz .bboe-search-icon {
+  position: absolute;
+  left: 13px;
+  width: 18px;
+  height: 18px;
+  color: var(--bboe-muted);
+  pointer-events: none;
+}
+
+#bboeRaiz input.bboe-input {
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  margin: 0;
+  padding: 0 44px 0 40px;
+  border: 1px solid var(--bboe-border);
+  border-radius: 5px;
+  background: var(--bboe-field);
+  color: var(--bboe-ink);
+  font: 17px/1.3 var(--bboe-serif);
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  appearance: none;
+  -webkit-appearance: none;
+  box-shadow: inset 0 1px 2px rgba(23, 47, 53, 0.05);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+#bboeRaiz input.bboe-input:placeholder-shown {
+  padding-right: 12px;
+}
+
+#bboeRaiz input.bboe-input::placeholder {
+  color: #66766f;
+  font-style: italic;
+  opacity: 1;
+}
+
+#bboeRaiz input.bboe-input:hover {
+  border-color: #7d8f80;
+}
+
+#bboeRaiz input.bboe-input:focus {
+  outline: none;
+  border-color: var(--bboe-pine);
+  box-shadow: 0 0 0 3px rgba(17, 98, 83, 0.16);
+}
+
+#bboeRaiz input.bboe-input[aria-expanded="true"] {
+  border-color: var(--bboe-pine);
+}
+
+#bboeRaiz input.bboe-input::-webkit-search-cancel-button,
+#bboeRaiz input.bboe-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+#bboeRaiz .bboe-clear {
+  position: absolute;
+  right: 2px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--bboe-muted);
+}
+
+#bboeRaiz .bboe-clear:focus-visible {
+  outline-offset: -4px;
+}
+
+/* Atajos compactos junto al campo (solo si la página los pide) */
+#bboeRaiz .bboe-quick {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+#bboeRaiz:not(.is-split) .bboe-quick {
+  margin-top: 8px;
+}
+
+#bboeRaiz .bboe-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#bboeRaiz :is(.bboe-explore, .bboe-current-btn) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--bboe-border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bboe-pine);
+  font: 600 13.5px/1.25 var(--bboe-sans);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+#bboeRaiz .bboe-current-label {
+  font-weight: 400;
+  color: var(--bboe-muted);
+}
+
+/* ------------------------------------------------------------------ */
+/* Panel: hoja a todo el ancho bajo la barra                           */
+/* ------------------------------------------------------------------ */
+
+#bboePanel {
+  container: bboepanel / inline-size;
+  width: 100%;
+  background: var(--bboe-paper);
+  border: 1px solid var(--bboe-line);
+  border-top: 2px solid var(--bboe-pine);
+  border-radius: 0 0 6px 6px;
+  box-shadow: 0 10px 24px -18px rgba(23, 47, 53, 0.45);
+  overflow-wrap: anywhere;
+}
+
+#bboeRaiz:not(.is-split) #bboePanel {
+  margin-top: 8px;
+}
+
+/* Barra del panel: miga o paso, dato breve, aviso y salida */
+#bboePanel .bboe-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  min-height: 50px;
+  padding: 7px var(--bboe-pad);
+  border-bottom: 1px solid var(--bboe-line-soft);
+}
+
+#bboePanel .bboe-bar-lead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#bboePanel .bboe-crumb {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#bboePanel .bboe-crumb-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 5px;
+  flex: none;
+  min-height: 36px;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--bboe-pine);
+  font: 600 14px/1.2 var(--bboe-sans);
+  white-space: nowrap;
+}
+
+#bboePanel .bboe-crumb-sep {
+  flex: none;
+  color: var(--bboe-muted);
+  font: 16px/1 var(--bboe-serif);
+}
+
+#bboePanel .bboe-crumb-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font: 400 19px/1.25 var(--bboe-serif);
+  letter-spacing: -0.02em;
+  color: var(--bboe-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#bboePanel .bboe-crumb-sub {
+  flex: 1 1 10rem;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--bboe-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#bboePanel .bboe-step,
+#bboePanel .bboe-section-name {
+  font: 400 11px/1.35 var(--bboe-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bboe-ink);
+}
+
+#bboePanel .bboe-step::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bboe-pine);
+}
+
+#bboePanel .bboe-bar-meta {
+  font-size: 13px;
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+}
+
+#bboePanel .bboe-keep {
+  font: italic 13.5px/1.3 var(--bboe-serif);
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 4px 10px 4px 12px;
+  border: 1px solid var(--bboe-border);
+  border-radius: 5px;
+  background: var(--bboe-field);
+  color: var(--bboe-pine);
+  font: 600 13.5px/1.2 var(--bboe-sans);
+  white-space: nowrap;
+}
+
+/* Saltos por tramos: siempre a la vista, encima de la lista */
+#bboePanel .bboe-nav {
+  padding: 10px var(--bboe-pad) 0;
+}
+
+#bboePanel .bboe-jump {
+  display: grid;
+  gap: 6px;
+}
+
+#bboePanel .bboe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#bboePanel .bboe-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 11px;
+  border: 1px solid var(--bboe-line);
+  border-radius: 5px;
+  background: var(--bboe-field);
+  color: var(--bboe-ink);
+  font: 600 13px/1.2 var(--bboe-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#bboePanel .bboe-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#bboePanel .bboe-chip-count {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-chip.is-on {
+  border-color: var(--bboe-pine);
+  background: var(--bboe-pine);
+  color: #fffdf6;
+}
+
+#bboePanel .bboe-chip.is-on .bboe-chip-count {
+  color: rgba(255, 253, 246, 0.82);
+}
+
+/* Segundo nivel de tramos: más ligero, con un filete que lo cuelga del primero */
+#bboePanel .bboe-chips.is-sub {
+  padding: 6px 0 0 10px;
+  border-left: 2px solid var(--bboe-pine);
+}
+
+#bboePanel .bboe-chips.is-sub .bboe-chip {
+  min-height: 32px;
+  border-color: var(--bboe-line-soft);
+  background: transparent;
+  font-weight: 500;
+}
+
+#bboePanel .bboe-chips.is-sub .bboe-chip.is-on {
+  border-color: var(--bboe-pine);
+  background: var(--bboe-active);
+  color: var(--bboe-pine-dark);
+  font-weight: 700;
+}
+
+#bboePanel .bboe-chips.is-sub .bboe-chip.is-on .bboe-chip-count {
+  color: var(--bboe-pine-dark);
+}
+
+/* Cuerpo: lista con desplazamiento propio solo si hace falta */
+#bboePanel .bboe-body {
+  max-height: min(38rem, 64vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px var(--bboe-pad) 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bboe-border) transparent;
+}
+
+/* Altura estable entre consultas parecidas (cargando → resultado → otra página) */
+#bboePanel[data-vista="busqueda"] .bboe-body {
+  min-height: min(15rem, 40vh);
+}
+
+#bboePanel :is(.bboe-body, .bboe-nav) :focus-visible {
+  outline-offset: -2px;
+}
+
+#bboePanel .bboe-section + .bboe-section {
+  margin-top: 14px;
+}
+
+#bboePanel .bboe-section-label {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-bottom: 8px;
+}
+
+#bboePanel .bboe-section-count {
+  font-size: 12.5px;
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-section-note {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-note-ambiguous {
+  max-width: 80ch;
+  padding-left: 10px;
+  border-left: 2px dashed var(--bboe-border);
+  color: var(--bboe-ink);
+}
+
+/* Catálogo general: filas rotuladas (Habituales · Por rango) a todo el ancho */
+@container bboepanel (min-width: 1000px) {
+  #bboePanel .bboe-row .bboe-section-label {
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  #bboePanel .bboe-row {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  #bboePanel .bboe-row .bboe-section-label {
+    margin: 9px 0 0;
+  }
+
+  #bboePanel .bboe-row + .bboe-row {
+    margin-top: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--bboe-line-soft);
+  }
+
+  #bboePanel .bboe-row:first-child {
+    padding-bottom: 12px;
+  }
+}
+
+#bboePanel .bboe-favs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@container bboepanel (min-width: 600px) {
+  #bboePanel .bboe-favs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container bboepanel (min-width: 1900px) {
+  #bboePanel .bboe-favs {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+#bboePanel .bboe-fav {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  width: 100%;
+  height: 100%;
+  min-height: 52px;
+  padding: 7px 11px;
+  border: 1px solid var(--bboe-line);
+  border-radius: 5px;
+  background: var(--bboe-field);
+  text-align: left;
+}
+
+#bboePanel .bboe-fav.is-current {
+  box-shadow: inset 3px 0 0 var(--bboe-red);
+}
+
+#bboePanel .bboe-fav-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+#bboePanel .bboe-fav-name {
+  font: 400 16px/1.2 var(--bboe-serif);
+  letter-spacing: -0.012em;
+  color: var(--bboe-ink);
+}
+
+#bboePanel .bboe-fav-note {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-fav-current {
+  color: var(--bboe-red-dark);
+  font-weight: 600;
+}
+
+/* Listas de opciones en rejilla: filas alineadas que usan el ancho del panel */
+#bboePanel .bboe-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 18px;
+  border-top: 1px solid var(--bboe-line-soft);
+}
+
+@container bboepanel (min-width: 720px) {
+  #bboePanel .bboe-list-normas,
+  #bboePanel .bboe-list-arts:not(.is-short),
+  #bboePanel .bboe-list-direct {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container bboepanel (min-width: 1140px) {
+  #bboePanel .bboe-list-arts:not(.is-short),
+  #bboePanel .bboe-list-direct {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container bboepanel (min-width: 1440px) {
+  #bboePanel .bboe-list-normas {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Artículos sin rúbrica (CE, Código Civil): celdas cortas en columnas fijas */
+#bboePanel .bboe-list-arts.is-short {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 0;
+}
+
+@container bboepanel (min-width: 440px) {
+  #bboePanel .bboe-list-arts.is-short {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container bboepanel (min-width: 680px) {
+  #bboePanel .bboe-list-arts.is-short {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@container bboepanel (min-width: 1080px) {
+  #bboePanel .bboe-list-arts.is-short {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
+
+#bboePanel .bboe-item {
+  min-width: 0;
+  display: flex;
+}
+
+#bboePanel .bboe-option {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 8px 8px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--bboe-line-soft);
+  border-radius: 0;
+  background: transparent;
+  color: var(--bboe-ink);
+  text-align: left;
+  transition: background-color 0.13s ease, box-shadow 0.13s ease;
+}
+
+#bboePanel .bboe-option.is-active:not(:disabled) {
+  background: var(--bboe-hover);
+  box-shadow: inset 3px 0 0 var(--bboe-pine);
+}
+
+#bboePanel .bboe-option.is-current,
+#bboePanel .bboe-option.is-current.is-active:not(:disabled) {
+  box-shadow: inset 3px 0 0 var(--bboe-red);
+}
+
+#bboePanel .bboe-option.is-current {
+  background: rgba(162, 63, 50, 0.05);
+}
+
+#bboePanel .bboe-option:disabled {
+  background: rgba(201, 202, 186, 0.16);
+}
+
+#bboePanel .bboe-option-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#bboePanel .bboe-option-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+#bboePanel .bboe-option-title {
+  min-width: 0;
+  font: 400 16.5px/1.25 var(--bboe-serif);
+  letter-spacing: -0.012em;
+  color: var(--bboe-ink);
+}
+
+#bboePanel .bboe-option-title.is-long {
+  font-size: 15px;
+  line-height: 1.32;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+#bboePanel .bboe-art-num {
+  font: 600 16.5px/1.25 var(--bboe-serif);
+  color: var(--bboe-pine);
+  font-variant-numeric: lining-nums;
+  white-space: nowrap;
+}
+
+#bboePanel .bboe-art-norma::before {
+  content: '·';
+  margin-right: 8px;
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-option:disabled :is(.bboe-art-num, .bboe-option-title) {
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-option-sub {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.38;
+  color: var(--bboe-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+#bboePanel .bboe-option-meta {
+  margin-top: 3px;
+  font: 11px/1.35 var(--bboe-mono);
+  letter-spacing: 0.02em;
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-option-meta-ambiguous {
+  font: 12.5px/1.4 var(--bboe-sans);
+  letter-spacing: 0;
+  color: var(--bboe-ink);
+}
+
+#bboePanel .bboe-option-cue {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 13px/1 var(--bboe-sans);
+  color: var(--bboe-pine);
+  white-space: nowrap;
+}
+
+#bboePanel .bboe-option-norma .bboe-option-cue {
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-option-norma.is-active .bboe-option-cue {
+  color: var(--bboe-pine);
+}
+
+/* «Elegir» solo en la fila señalada: menos ruido en listas largas */
+#bboePanel .bboe-option-art:not(.is-direct) .bboe-option-cue {
+  opacity: 0;
+  transition: opacity 0.13s ease;
+}
+
+#bboePanel .bboe-option-art.is-active .bboe-option-cue,
+#bboePanel .bboe-option-art:focus-visible .bboe-option-cue {
+  opacity: 1;
+}
+
+/* Celdas cortas: número y distintivos; sin «Elegir» (toda la celda es el botón) */
+#bboePanel .bboe-list-arts.is-short .bboe-option {
+  min-height: 44px;
+  padding: 6px 8px 6px 10px;
+  border-right: 1px solid var(--bboe-line-soft);
+}
+
+#bboePanel .bboe-list-arts.is-short .bboe-option-cue {
+  display: none;
+}
+
+#bboePanel .bboe-list-arts.is-short .bboe-option-sub {
+  -webkit-line-clamp: 1;
+  font-size: 12px;
+}
+
+#bboePanel .bboe-list-arts.is-short .bboe-badge {
+  padding: 1px 5px;
+  font-size: 10.5px;
+}
+
+/* Artículo hallado directamente: protagonista de la respuesta */
+#bboePanel .bboe-list-direct {
+  border-top: 0;
+  row-gap: 6px;
+}
+
+#bboePanel .bboe-option.is-direct:not(:disabled) {
+  padding: 10px 10px 10px 13px;
+  border: 1px solid var(--bboe-line-soft);
+  border-radius: 4px;
+  background: var(--bboe-field);
+  box-shadow: inset 3px 0 0 var(--bboe-pine);
+}
+
+#bboePanel .bboe-option.is-direct.is-active:not(:disabled) {
+  background: var(--bboe-active);
+}
+
+#bboePanel .bboe-option.is-direct.is-current:not(:disabled) {
+  box-shadow: inset 3px 0 0 var(--bboe-red);
+}
+
+#bboePanel .bboe-option.is-direct :is(.bboe-art-num, .bboe-option-title) {
+  font-size: 18px;
+}
+
+#bboePanel .bboe-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--bboe-tint);
+  color: var(--bboe-ink);
+  font: 600 11px/1.25 var(--bboe-sans);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+#bboePanel .bboe-badge-current {
+  background: rgba(162, 63, 50, 0.1);
+  color: var(--bboe-red-dark);
+}
+
+#bboePanel .bboe-badge-inactive {
+  background: transparent;
+  color: var(--bboe-red-dark);
+  border: 1px solid rgba(162, 63, 50, 0.4);
+}
+
+#bboePanel .bboe-badge-ambiguous {
+  background: transparent;
+  color: var(--bboe-ink);
+  border: 1px dashed var(--bboe-border);
+}
+
+#bboePanel .bboe-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+#bboePanel .bboe-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--bboe-pine);
+  font: 600 13.5px/1.25 var(--bboe-sans);
+  text-align: left;
+}
+
+/* «Mostrar más» del catálogo por rango */
+#bboePanel .bboe-more {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px dashed var(--bboe-border);
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+}
+
+#bboePanel .bboe-more-label {
+  color: var(--bboe-pine);
+  font: 600 14px/1.25 var(--bboe-sans);
+}
+
+#bboePanel .bboe-more-meta {
+  font-size: 12.5px;
+  color: var(--bboe-muted);
+}
+
+/* Botones de estados */
+#bboePanel :is(.bboe-btn-primary, .bboe-btn-secondary) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 8px 14px;
+  border-radius: 5px;
+  font: 600 13.5px/1.25 var(--bboe-sans);
+  text-align: left;
+}
+
+#bboePanel .bboe-btn-secondary {
+  border: 1px solid var(--bboe-border);
+  background: transparent;
+  color: var(--bboe-pine);
+}
+
+#bboePanel .bboe-btn-primary {
+  border: 1px solid var(--bboe-pine);
+  background: var(--bboe-pine);
+  color: #fffdf6;
+}
+
+/* Estados: carga, error, vacío. Texto sobre el papel, con un filete a la izquierda */
+#bboePanel .bboe-state {
+  max-width: 72ch;
+  padding: 4px 0 6px 14px;
+  border-left: 3px solid var(--bboe-line);
+}
+
+#bboePanel .bboe-state-loading {
+  padding: 8px 0 8px 14px;
+  border-left-style: dotted;
+}
+
+#bboePanel .bboe-state-error {
+  border-left-color: var(--bboe-red);
+}
+
+#bboePanel .bboe-state-title {
+  margin-bottom: 3px;
+  font: 400 18px/1.25 var(--bboe-serif);
+  letter-spacing: -0.015em;
+}
+
+#bboePanel .bboe-state-text {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+#bboePanel .bboe-loading-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--bboe-muted);
+  font-size: 14px;
+}
+
+#bboePanel .bboe-spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--bboe-line);
+  border-top-color: var(--bboe-pine);
+  border-radius: 50%;
+  animation: bboe-spin 0.75s linear infinite;
+}
+
+@keyframes bboe-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Pie: ayuda de teclado a la izquierda, tramos o páginas a la derecha */
+#bboePanel .bboe-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  min-height: 36px;
+  padding: 4px var(--bboe-pad);
+  border-top: 1px solid var(--bboe-line-soft);
+  font-size: 12.5px;
+  color: var(--bboe-muted);
+}
+
+#bboePanel .bboe-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+#bboePanel .bboe-pager-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 11px;
+  border: 1px solid var(--bboe-border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bboe-pine);
+  font: 600 13px/1.2 var(--bboe-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#bboePanel .bboe-pager-btn:disabled {
+  border-color: var(--bboe-line-soft);
+  color: #8a978f;
+}
+
+#bboePanel .bboe-pager-pos {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#bboePanel .bboe-hint {
+  min-width: 0;
+}
+
+#bboePanel .bboe-kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 5px;
+  border: 1px solid var(--bboe-border);
+  border-radius: 3px;
+  background: var(--bboe-field);
+  font: 11.5px/1.5 var(--bboe-mono);
+  color: var(--bboe-ink);
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------ */
+/* Puntero fino: estados al pasar                                      */
+/* ------------------------------------------------------------------ */
+
+@media (hover: hover) {
+  #bboeRaiz .bboe-clear:hover {
+    background: var(--bboe-hover);
+    color: var(--bboe-ink);
+  }
+
+  #bboeRaiz :is(.bboe-explore, .bboe-current-btn):hover,
+  #bboePanel .bboe-exit:hover,
+  #bboePanel .bboe-btn-secondary:hover,
+  #bboePanel .bboe-pager-btn:hover:not(:disabled) {
+    border-color: var(--bboe-pine);
+    background: var(--bboe-active);
+  }
+
+  #bboePanel .bboe-option:hover:not(:disabled),
+  #bboePanel .bboe-more:hover {
+    background: var(--bboe-hover);
+  }
+
+  #bboePanel .bboe-option.is-direct:hover:not(:disabled) {
+    background: var(--bboe-active);
+  }
+
+  #bboePanel .bboe-fav:hover,
+  #bboePanel .bboe-chip:hover:not(.is-on) {
+    border-color: var(--bboe-pine);
+    background: var(--bboe-active);
+  }
+
+  #bboePanel .bboe-fav:hover .bboe-fav-name {
+    color: var(--bboe-pine-dark);
+  }
+
+  #bboePanel .bboe-option-art:hover .bboe-option-cue,
+  #bboePanel .bboe-option-norma:hover .bboe-option-cue {
+    opacity: 1;
+    color: var(--bboe-pine);
+  }
+
+  #bboePanel .bboe-crumb-back:hover .bboe-btn-text,
+  #bboePanel .bboe-link-btn:hover,
+  #bboePanel .bboe-more:hover .bboe-more-label {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  #bboePanel .bboe-btn-primary:hover {
+    border-color: var(--bboe-pine-dark);
+    background: var(--bboe-pine-dark);
+  }
+}
+
+#bboePanel :is(.bboe-fav, .bboe-more, .bboe-chip):active {
+  background: var(--bboe-hover);
+}
+
+/* ------------------------------------------------------------------ */
+/* Táctil, paneles estrechos y móvil (hasta 320px)                     */
+/* ------------------------------------------------------------------ */
+
+@media (hover: none), (pointer: coarse) {
+  /* Sin teclado físico la ayuda de teclas sobra y el pie solo sirve para paginar */
+  #bboePanel .bboe-hint {
+    display: none;
+  }
+
+  #bboePanel .bboe-foot[data-pager="no"] {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  #bboePanel :is(.bboe-chip, .bboe-crumb-back, .bboe-exit, .bboe-pager-btn, .bboe-link-btn) {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  /* Sin scroll anidado: la lista fluye con la página */
+  #bboePanel .bboe-body {
+    max-height: none;
+    overflow: visible;
+  }
+
+  #bboePanel[data-vista="busqueda"] .bboe-body {
+    min-height: 0;
+  }
+}
+
+/* Aviso «la consulta no cambia…»: solo cuando cabe sin apretar la barra */
+@container bboepanel (max-width: 1099px) {
+  #bboePanel .bboe-keep {
+    display: none;
+  }
+}
+
+@container bboepanel (max-width: 560px) {
+  #bboePanel > * {
+    --bboe-pad: 12px;
+  }
+
+  #bboePanel .bboe-bar {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  #bboePanel .bboe-bar-lead {
+    padding-top: 6px;
+  }
+
+  #bboePanel .bboe-crumb {
+    flex-wrap: wrap;
+  }
+
+  #bboePanel .bboe-crumb-sub {
+    flex-basis: 100%;
+  }
+
+  #bboePanel .bboe-crumb-title {
+    font-size: 18px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  #bboePanel .bboe-option-art .bboe-option-cue {
+    display: none;
+  }
+
+  #bboePanel .bboe-option-cue .bboe-cue-text {
+    display: none;
+  }
+
+  #bboePanel .bboe-hint {
+    display: none;
+  }
+
+  #bboePanel .bboe-foot[data-pager="no"] {
+    display: none;
+  }
+
+  #bboePanel .bboe-pager {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  #bboePanel .bboe-pager-btn {
+    min-height: 44px;
+  }
+
+  #bboePanel .bboe-favs .bboe-fav {
+    padding: 7px 9px;
+  }
+}
+
+@container bboepanel (max-width: 380px) {
+  #bboePanel .bboe-exit {
+    padding: 4px 9px;
+  }
+
+  #bboePanel .bboe-list-arts.is-short .bboe-option {
+    padding: 6px 6px 6px 8px;
+  }
+
+  #bboePanel .bboe-chip {
+    padding: 4px 9px;
+  }
+
+  #bboePanel .bboe-pager-btn {
+    padding: 4px 9px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 380px) {
+  #bboeRaiz input.bboe-input {
+    font-size: 16px;
+    padding-left: 36px;
+  }
+
+  #bboeRaiz .bboe-search-icon {
+    left: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(#bboeRaiz, #bboePanel) *,
+  #bboePanel .bboe-spinner {
+    transition: none !important;
+    animation: none !important;
+  }
+}

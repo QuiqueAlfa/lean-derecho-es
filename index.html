@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Derecho español en Lean · Explorador, datos y proyecto</title>
+<meta name="description" content="Explora qué normas estatales del BOE citan cada artículo vigente, consulta las cifras del corpus y el modelo de referencias verificado en Lean 4.">
+<meta name="theme-color" content="#f6f2e7">
+<meta name="color-scheme" content="light">
+<link rel="canonical" href="https://quiquealfa.github.io/lean-derecho-es/">
+<link rel="icon" href="./identidad/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_ES">
+<meta property="og:site_name" content="Derecho español en Lean">
+<meta property="og:url" content="https://quiquealfa.github.io/lean-derecho-es/">
+<meta property="og:title" content="Derecho español en Lean · ¿Puede compilarse un país?">
+<meta property="og:description" content="Explora qué normas estatales del BOE citan cada artículo vigente, consulta las cifras del corpus y el modelo de referencias verificado en Lean 4.">
+<meta property="og:image" content="https://quiquealfa.github.io/lean-derecho-es/identidad/og-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="¿Puede compilarse un país? Derecho español en Lean: ilustración editorial sobre papel marfil con libro abierto y trazos de citas legales.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Derecho español en Lean · ¿Puede compilarse un país?">
+<meta name="twitter:description" content="Explora qué normas estatales del BOE citan cada artículo vigente, consulta las cifras del corpus y el modelo de referencias verificado en Lean 4.">
+<meta name="twitter:image" content="https://quiquealfa.github.io/lean-derecho-es/identidad/og-card.png">
+<meta name="twitter:image:alt" content="¿Puede compilarse un país? Derecho español en Lean: ilustración editorial sobre papel marfil con libro abierto y trazos de citas legales.">
+<link rel="stylesheet" href="./sitio.css">
+<link rel="stylesheet" href="./buscador.css">
+</head>
+<body>
+<main id="ed">
+<div class="wrap">
+
+<header>
+  <a href="#portada" id="logoLink" class="logo">
+    <svg viewBox="0 0 56 40" fill="none" stroke="#1b5b54" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+      <path d="M28 8Q16 0 5 5L4 30Q17 27 28 34Q38 27 52 30L51 5Q39 0 28 8V34M1 9L1 34Q17 31 28 38Q39 31 55 34L55 9"/>
+      <path d="M10 11Q16 9 23 13M10 16Q16 14 23 18M10 21Q16 19 23 23M33 14Q39 10 46 11M33 19Q39 15 46 16M33 24Q39 20 46 21" stroke-width="1.25"/>
+      <path d="M40 3L45 3V16L42.5 13L40 16Z" fill="#a43e32" stroke="none"/>
+    </svg>
+    <span>Derecho español <i>en Lean</i></span>
+  </a>
+  <nav aria-label="Secciones">
+    <a href="#portada" id="navInicio" aria-current="location">Inicio</a>
+    <a href="?vista=explorador" id="navExplorador">Explorador</a>
+    <a href="#datos" id="navDatos">Datos</a>
+    <a href="#proyecto" id="navProyecto">Proyecto</a>
+    <button id="watch" type="button" class="watch" aria-haspopup="dialog" aria-controls="player" aria-label="Ver vídeo de presentación, 48 segundos">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.6" stroke-width="1.4"/><path d="M9.6 7.5 16.8 12l-7.2 4.5Z"/></svg>Ver vídeo<small>48 s</small>
+    </button>
+    <a class="github" target="_blank" rel="noopener" href="https://github.com/QuiqueAlfa/lean-derecho-es">
+      <svg viewBox="0 0 24 24" fill="currentColor" width="17" height="17" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.11.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.52-1.35-1.29-1.7-1.29-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.71 1.27 3.38.98.1-.75.41-1.27.74-1.56-2.57-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.2-3.11-.12-.29-.52-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11.4 11.4 0 0 1 5.8 0c2.21-1.5 3.19-1.19 3.19-1.19.64 1.6.23 2.78.12 3.07a4.49 4.49 0 0 1 1.19 3.11c0 4.45-2.72 5.43-5.3 5.72.42.36.79 1.06.79 2.15v3.18c0 .31.21.68.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>GitHub ↗
+    </a>
+  </nav>
+</header>
+
+<!-- ================================================================== -->
+<!-- VISTA 1: PRESENTACIÓN EDITORIAL (Portada estable + Datos + Proyecto) -->
+<!-- ================================================================== -->
+<div id="vista-editorial">
+
+  <section class="portada" id="portada" aria-labelledby="headline">
+    <div class="arcLayer" aria-hidden="true">
+      <video id="arcs" muted loop playsinline preload="none" tabindex="-1"></video>
+    </div>
+    <span class="filmHint" id="filmHint" aria-hidden="true" hidden>Ver vídeo · 48 s</span>
+
+    <div class="portadaCopy">
+      <div class="introLine">
+        <div class="kicker micro">Legislación estatal · BOE</div>
+        <button type="button" id="openIntro" aria-haspopup="dialog" aria-controls="player" aria-label="Ver vídeo de presentación, 48 segundos">
+          <i aria-hidden="true"></i><span>Ver vídeo</span>
+        </button>
+      </div>
+      <h1 id="headline" tabindex="-1">¿Puede <br class="break"><i>compilarse<svg viewBox="0 0 180 16" preserveAspectRatio="none" aria-hidden="true"><path d="M3 9Q68 1 176 7M14 11Q96 4 168 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></i><br>un país?</h1>
+      <p class="deck">Las normas se remiten unas a otras, como las piezas de un programa. Si un artículo cambia o desaparece, ¿qué textos habría que revisar? Explora quién cita cada artículo vigente.</p>
+
+      <div class="portadaActions">
+        <a id="abrirExplorador" class="btnPrimary" href="?vista=explorador">
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8.4" cy="8.4" r="6"/><path d="m13 13 5 5"/></svg>
+          <span>Explorar las citas</span>
+          <span aria-hidden="true" class="arrow">→</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="portadaArte">
+      <figure class="heroFigure">
+        <div class="heroDrawing">
+          <canvas id="heroCanvas" width="1536" height="1090" role="img" aria-label="Libro abierto en el artículo 14 de la Ley 39/2015, del que salen 285 trazos, uno por cita, agrupados por tipo de norma"></canvas>
+          <div id="heroNodes"></div>
+        </div>
+        <figcaption>
+          <div class="heroLegend">
+            <svg aria-hidden="true" width="30" height="13" viewBox="0 0 30 13"><path d="M1 10C14 10 16 3 26 3" fill="none" stroke="#176459" stroke-width="1.5"/><circle cx="26" cy="3" r="2.8" fill="#176459"/></svg>
+            <span><b>Ejemplo: Ley 39/2015 · Art. 14.</b> Un trazo por cita</span>
+          </div>
+          <p class="heroCaption" id="heroCaption">110 reales decretos reúnen el 67,4 % de las citas.</p>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="corpusStrip" aria-label="Corpus analizado">
+    <p class="corpusStat"><strong>8.878</strong><span>normas estatales consolidadas, <b>6.865</b> de ellas vigentes</span></p>
+    <p class="corpusStat"><strong>296.854</strong><span>referencias explícitas detectadas, no todas resueltas</span></p>
+    <p class="corpusSource">Textos consolidados del BOE a 12 dic 2026. <br>Análisis automático.</p>
+  </section>
+
+  <section id="datos" aria-labelledby="dataTitle" tabindex="-1">
+    <div class="dataHead">
+      <h2 class="pageTitle" id="dataTitle">Las leyes <i>en cifras</i></h2>
+    </div>
+    <div id="charts">
+      <section tabindex="-1" id="datos/alcance">
+        <div class="chartHead">
+          <span class="k"><b>01</b>Legislación estatal</span>
+          <h3>¿Qué artículos aparecen en más normas?</h3>
+          <p class="lead" id="lead"></p>
+        </div>
+        <div class="top">
+          <span>Normas distintas que citan el artículo</span>
+          <div class="tabs"><button id="recent" aria-pressed="true">Desde 1978</button><button id="all" aria-pressed="false">Desde 1882</button></div>
+        </div>
+        <div class="plot" id="plot" role="group" aria-label="Explorar por año de publicación y normas que citan cada artículo. Usa las flechas para elegir otro punto." tabindex="0"></div>
+        <div class="legend"><span>Artículos por punto</span><span id="sizes" class="pair"></span><span>Escala vertical logarítmica</span></div>
+        <div class="detail" aria-live="polite">
+          <div><h4 id="focusName"></h4><p id="measure"></p></div>
+          <span class="step"><a id="open" target="_blank" rel="noopener">Ver en el BOE ↗</a><button aria-label="Punto anterior" id="prev">←</button><button aria-label="Punto siguiente" id="plotNext">→</button></span>
+        </div>
+      </section>
+
+      <section tabindex="-1" id="datos/derogaciones">
+        <div class="chartHead">
+          <span class="k"><b>02</b>Normas vigentes · 12 dic 2026</span>
+          <h3>¿Quién sigue citando una ley derogada?</h3>
+          <p class="lead variants" id="intro" aria-live="polite">
+            <span><strong>598 normas vigentes</strong> aún citan la Ley 30/1992, ya derogada. Son más que las <strong>582</strong> que citan la Ley 39/2015 de procedimiento administrativo.</span>
+            <span><strong>130 normas vigentes</strong> citan el Estatuto de los Trabajadores de 1995, ya derogado. El de 2015 recibe citas de <strong>111</strong>.</span>
+          </p>
+        </div>
+        <div class="top">
+          <span>Normas vigentes que citan cada texto</span>
+          <div class="tabs" role="group" aria-label="Materia"><button id="admin" aria-pressed="true">Administración</button><button id="labor" aria-pressed="false">Trabajo</button></div>
+        </div>
+        <p class="axisTitle">Año de publicación de la norma que cita</p>
+        <div class="mirror" id="mirror"></div>
+        <div class="periodRead">
+          <b id="periodTitle"></b>
+          <span class="variants periodCopy">
+            <span id="periodText"></span>
+            <span aria-hidden="true">000 normas distintas · Solo el texto anterior (000) · Solo el de 2015 (000) · Ambos (00)</span>
+            <span aria-hidden="true">Elige una fila para ver cuántas normas citan ambos textos y cuántas citan solo uno.</span>
+          </span>
+        </div>
+        <p class="timeNote"><strong><span id="timeNote"></span> normas citan ambos textos.</strong> Cada norma figura en el año en que se publicó en el BOE, aunque la cita pudo añadirse después con una reforma. Citar un texto derogado puede ser intencionado.</p>
+      </section>
+
+      <section tabindex="-1" id="datos/parejas">
+        <div class="chartHead">
+          <span class="k"><b>03</b>Ley 39/2015</span>
+          <h3>¿Qué artículos suelen citarse juntos?</h3>
+          <p class="lead">Cada casilla cuenta cuántas normas externas citan los dos artículos que se cruzan en ella. Pulsa una para ver el detalle.</p>
+        </div>
+        <div class="split">
+          <div>
+            <div class="matrix" id="matrix" role="group" aria-label="Artículos de la Ley 39/2015 en ambos ejes"></div>
+            <div class="legend" style="justify-content:center">0 <span class="ramp"></span> 87 normas en común</div>
+          </div>
+          <div class="pairData" aria-live="polite">
+            <h4 id="pairTitle"></h4>
+            <p class="statement" id="sentence"></p>
+            <div class="strip" aria-hidden="true"><span></span><span></span><span></span></div>
+            <ul class="breakdown" id="breakdown"></ul>
+            <div class="readout"><span>Citan al menos uno</span><b id="union"></b></div>
+            <p class="small" id="sameText" style="margin:0 0 12px"></p>
+            <button class="choice" id="alt"></button>
+          </div>
+        </div>
+      </section>
+
+      <details>
+        <summary>Fuente, alcance y método de recuento</summary>
+        <p>Textos consolidados del BOE a 12 de diciembre de 2026. Usamos las citas explícitas que el programa detectó en el texto de las normas estatales, solo entre normas distintas. La nube de puntos y la matriz cuentan citas válidas, las que llevan a un artículo vigente. Cada norma cuenta una vez por artículo, aunque lo cite varias veces o mencione sus apartados.</p>
+        <p><strong>Artículos más citados.</strong> Cada punto agrupa los artículos de normas publicadas en el BOE el mismo año y citados por el mismo número de normas externas. Ese año es el de la norma citada, no el de la cita ni el de la reforma que añadió el artículo. El eje vertical y el tamaño de los puntos usan escalas logarítmicas. El ejemplo de cada punto es su artículo con más citas externas.</p>
+        <p><strong>Derogaciones.</strong> Las barras agrupan las normas vigentes que citan cada texto según su año de publicación en el BOE. Cada norma cuenta una vez por texto citado. Se incluyen citas a cualquier precepto, tanto válidas como dirigidas a una norma que ya no está vigente. Los periodos de los extremos tienen distinta duración. Se comparan textos de la misma materia sin suponer que su contenido sea equivalente.</p>
+        <p><strong>Citas conjuntas.</strong> La matriz incluye los diez artículos de la Ley 39/2015 citados por más normas externas. Dos artículos se citan juntos cuando el programa los identifica en el mismo fragmento de un precepto de la norma que cita, incluidas enumeraciones y rangos.</p>
+        <p>La detección automática puede omitir citas o incluir coincidencias erróneas. El recuento no determina efectos jurídicos.</p>
+        <a target="_blank" rel="noopener" href="https://github.com/QuiqueAlfa/lean-derecho-es/blob/main/VERIFICATION.md">Consultar la metodología del proyecto ↗</a>
+      </details>
+    </div>
+  </section>
+
+  <section class="collection project" id="proyecto" tabindex="-1" aria-labelledby="projectTitle">
+    <div class="projectLead">
+      <div>
+        <p class="kicker micro">El proyecto</p>
+        <h2 class="pageTitle" id="projectTitle">Derecho español <i>en Lean</i></h2>
+        <p class="deck">Una ley puede remitir a cientos de artículos. ¿Cómo comprobar que esas referencias llevan a donde dicen?</p>
+        <a target="_blank" rel="noopener" href="https://github.com/QuiqueAlfa/lean-derecho-es">Ver el código en GitHub ↗</a>
+      </div>
+      <figure>
+        <div class="film">
+          <button class="poster" id="play" aria-haspopup="dialog" aria-controls="player" aria-label="Reproducir el vídeo del proyecto, 48 segundos">
+            <svg viewBox="0 0 640 360" aria-hidden="true"><path d="M660 8.0 C484.0 8.0 550 240 380 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 13.5 C483.7 13.5 550 240 383 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 19.0 C482.9 19.0 550 240 387 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 24.4 C481.6 24.4 550 240 390 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 29.9 C479.8 29.9 550 240 393 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 35.4 C477.4 35.4 550 240 396 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 40.9 C474.6 40.9 550 240 400 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 46.3 C471.4 46.3 550 240 403 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 51.8 C467.7 51.8 550 240 406 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 57.3 C463.7 57.3 550 240 409 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 62.8 C459.3 62.8 550 240 413 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 68.2 C454.7 68.2 550 240 416 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 73.7 C449.8 73.7 550 240 419 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 79.2 C444.7 79.2 550 240 422 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 84.7 C439.4 84.7 550 240 426 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 90.1 C434.1 90.1 550 240 429 380" stroke="#cc9a5a" opacity=".72" fill="none"/><path d="M660 95.6 C428.7 95.6 550 240 432 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 101.1 C423.3 101.1 550 240 435 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 106.6 C418.0 106.6 550 240 439 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 112.0 C412.9 112.0 550 240 442 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 117.5 C407.8 117.5 550 240 445 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 123.0 C403.0 123.0 550 240 448 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 128.5 C398.5 128.5 550 240 452 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 134.0 C394.3 134.0 550 240 455 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 139.4 C390.5 139.4 550 240 458 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 144.9 C387.0 144.9 550 240 461 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 150.4 C384.0 150.4 550 240 465 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 155.9 C381.4 155.9 550 240 468 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 161.3 C379.3 161.3 550 240 471 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 166.8 C377.7 166.8 550 240 474 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 172.3 C376.6 172.3 550 240 478 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 177.8 C376.1 177.8 550 240 481 380" stroke="#70b8a0" opacity=".72" fill="none"/><path d="M660 183.2 C376.1 183.2 550 240 484 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 188.7 C376.6 188.7 550 240 487 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 194.2 C377.6 194.2 550 240 491 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 199.7 C379.2 199.7 550 240 494 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 205.1 C381.3 205.1 550 240 497 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 210.6 C383.9 210.6 550 240 500 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 216.1 C386.9 216.1 550 240 504 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 221.6 C390.3 221.6 550 240 507 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 227.0 C394.2 227.0 550 240 510 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 232.5 C398.4 232.5 550 240 513 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 238.0 C402.9 238.0 550 240 517 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 243.5 C407.7 243.5 550 240 520 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 249.0 C412.7 249.0 550 240 523 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 254.4 C417.9 254.4 550 240 526 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 259.9 C423.2 259.9 550 240 530 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 265.4 C428.5 265.4 550 240 533 380" stroke="#ecce93" opacity=".72" fill="none"/><path d="M660 270.9 C433.9 270.9 550 240 536 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 276.3 C439.2 276.3 550 240 539 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 281.8 C444.5 281.8 550 240 543 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 287.3 C449.6 287.3 550 240 546 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 292.8 C454.5 292.8 550 240 549 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 298.2 C459.2 298.2 550 240 552 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 303.7 C463.6 303.7 550 240 556 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 309.2 C467.6 309.2 550 240 559 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 314.7 C471.3 314.7 550 240 562 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 320.1 C474.5 320.1 550 240 565 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 325.6 C477.3 325.6 550 240 569 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 331.1 C479.7 331.1 550 240 572 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 336.6 C481.6 336.6 550 240 575 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 342.0 C482.9 342.0 550 240 578 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 347.5 C483.7 347.5 550 240 582 380" stroke="#ed8874" opacity=".72" fill="none"/><path d="M660 353.0 C484.0 353.0 550 240 585 380" stroke="#ed8874" opacity=".72" fill="none"/><g fill="#f8f2e4" font-family="Georgia,serif" font-size="54" letter-spacing="-2"><text x="50" y="95">¿Puede</text><text x="50" y="153" font-style="italic" fill="#edce90">compilarse</text><text x="50" y="211">un país?</text></g></svg>
+            <span><b>▶</b> Ver vídeo · 48 s</span>
+          </button>
+        </div>
+        <figcaption class="credits">Música de Galen Huckins / Blue Dot Sessions (<a href="https://www.sessions.blue/" target="_blank" rel="noopener">www.sessions.blue</a>), <a href="https://bluedotsessions.bandcamp.com/track/denzel-sprak" target="_blank" rel="noopener">«Denzel Sprak»</a> (CloudCover). Fragmento sincronizado, con fundidos y efectos añadidos. <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a></figcaption>
+      </figure>
+    </div>
+
+    <div class="bodyCopy">
+      <div>
+        <h3>Los textos</h3>
+        <p>Usamos la legislación estatal consolidada del BOE, que integra en cada norma las reformas posteriores. La versión analizada es la del 12 de diciembre de 2026.</p>
+        <a href="#datos">Explorar los datos →</a>
+      </div>
+      <div>
+        <h3>Las citas</h3>
+        <p>Un programa en Python busca referencias explícitas y trata de identificar la norma y el precepto citados. Puede omitir referencias o interpretarlas mal. Revisamos a mano 480 casos.</p>
+        <button type="button" class="linkAction" data-abrir-explorador data-enfocar>Buscar un artículo →</button>
+      </div>
+      <div>
+        <h3>La verificación</h3>
+        <p>Lean 4, un verificador de demostraciones matemáticas, comprueba propiedades del modelo de citas, como si el artículo citado existe y sigue vigente. No garantiza que el programa haya leído bien cada cita ni decide su validez jurídica. La web consulta resultados ya calculados.</p>
+        <a target="_blank" rel="noopener" href="https://github.com/QuiqueAlfa/lean-derecho-es/blob/main/VERIFICATION.md">Leer la metodología ↗</a>
+      </div>
+    </div>
+
+    <details id="stories" class="info">
+      <summary>Dos hallazgos en el BOE</summary>
+      <p><strong>Una cita sin destino.</strong> El artículo 20 bis de la Ley de Sociedades de Capital menciona un artículo 26 bis que no aparece en esa ley en el texto analizado. <a href="https://www.boe.es/buscar/act.php?id=BOE-A-2010-10544#a2-3" target="_blank" rel="noopener">Leer la referencia ↗</a></p>
+      <p><strong>Dos disposiciones con el mismo número.</strong> En la Ley de Contratos del Sector Público aparecen dos disposiciones adicionales consecutivas con el rótulo «quincuagésima séptima». <a href="https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902#da-57" target="_blank" rel="noopener">Ver las disposiciones ↗</a></p>
+    </details>
+  </section>
+
+</div>
+
+<!-- ================================================================== -->
+<!-- VISTA 2: EXPLORADOR EN CUATRO FRANJAS DE ANCHO COMPLETO            -->
+<!-- 1. Filtros (consulta + búsqueda directa, panel debajo)             -->
+<!-- 2. Dos gráficas simultáneas · 3. Lista de citas · 4. Pie común     -->
+<!-- ================================================================== -->
+<section id="vista-explorador" class="expView" hidden aria-labelledby="expTitle">
+  <div class="expBar">
+    <button type="button" id="volverEditorial" class="backBtn">← Portada</button>
+    <h1 id="expTitle" class="expTitle" tabindex="-1">Explorador de citas</h1>
+  </div>
+
+  <div id="resultado" class="resSheet">
+    <!-- Franja 1 · Filtros globales: qué norma y qué artículo se consultan -->
+    <section class="filtros" id="filtros" aria-labelledby="resHeading">
+      <h2 class="vh" id="resHeading">Consulta actual: <span id="resHeadingText">Ley 39/2015, artículo 14</span></h2>
+      <div class="filtroBar" role="group" aria-label="Elegir la consulta">
+        <button type="button" id="cambiarNorma" class="fCtl selCtl selNorma" aria-controls="panelBusqueda" aria-expanded="false">
+          <span class="selAct">Cambiar norma</span>
+          <span class="selVal" id="resNorm">Ley 39/2015</span>
+          <svg class="fChev" aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6"/></svg>
+        </button>
+        <button type="button" id="cambiarArticulo" class="fCtl selCtl selArt" aria-controls="panelBusqueda" aria-expanded="false">
+          <span class="selAct">Cambiar artículo</span>
+          <span class="selVal" id="resArt">Art. 14</span>
+          <svg class="fChev" aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6"/></svg>
+        </button>
+        <button type="button" id="explorarNormas" class="fCtl selCtl selEmpty" aria-controls="panelBusqueda" aria-expanded="false" hidden>
+          <span class="selAct">Ninguna consulta cargada</span>
+          <span class="selVal">Explorar normas</span>
+          <svg class="fChev" aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6"/></svg>
+        </button>
+        <div class="fBuscar">
+          <span class="selAct fCap" id="searchCap" aria-hidden="true">Búsqueda directa</span>
+          <div id="buscador"></div>
+        </div>
+      </div>
+      <p class="resLinea" id="resLinea">
+        <span class="resTopic" id="resTopic">Derecho y obligación de relacionarse electrónicamente con las Administraciones Públicas</span>
+        <span class="resCifras"><span id="resNums"></span><a id="resBoe" target="_blank" rel="noopener" href="https://www.boe.es/buscar/act.php?id=BOE-A-2015-10565#a14">Ver en el BOE ↗</a><span id="resLoading" class="resLoadingInline" hidden></span></span>
+      </p>
+      <p class="loadNote" id="loadSearch" hidden></p>
+      <div id="panelBusqueda" hidden></div>
+    </section>
+    <p class="vh" id="announce" role="status"></p>
+
+    <div class="resBody">
+      <!-- Franja 2 · Dos gráficas a la vez: ambas filtran la misma lista -->
+      <section class="resCharts" id="consultaGrafico" aria-labelledby="chartsTitle">
+        <h2 class="vh" id="chartsTitle">Distribución de las citas</h2>
+        <div class="chartPair" id="chartPair">
+          <figure class="inkChart" id="chartTipo" data-dim="type">
+            <figcaption class="chartTop">
+              <h3 class="chartHeading" id="tipoTitle">Por tipo de norma</h3>
+              <p class="chartSub" id="tipoSub">Citas según el rango de la norma que cita</p>
+            </figcaption>
+            <div class="inkRows" id="rowsTipo" role="group" aria-labelledby="tipoTitle" aria-describedby="tipoSub"></div>
+            <div class="inkScale" aria-hidden="true">
+              <span class="t0">0</span><span class="t50">50 %</span><span class="t100">100 %</span>
+            </div>
+            <p class="inkUnit" id="unitTipo">de las citas</p>
+            <p class="insight" id="insightTipo"></p>
+          </figure>
+          <figure class="inkChart" id="chartFreq" data-dim="freq">
+            <figcaption class="chartTop">
+              <h3 class="chartHeading" id="freqTitle">Por frecuencia</h3>
+              <p class="chartSub" id="freqSub">Normas según cuántas veces citan el artículo</p>
+            </figcaption>
+            <div class="inkRows" id="rowsFreq" role="group" aria-labelledby="freqTitle" aria-describedby="freqSub"></div>
+            <div class="inkScale" aria-hidden="true">
+              <span class="t0">0</span><span class="t50">50 %</span><span class="t100">100 %</span>
+            </div>
+            <p class="inkUnit" id="unitFreq">de las normas que lo citan</p>
+            <p class="insight" id="insightFreq"></p>
+          </figure>
+        </div>
+        <div id="chartEmpty" class="chartEmpty" hidden>
+          <p class="chartEmptyTitle" id="chartEmptyTitle"></p>
+          <p class="chartEmptyText" id="chartEmptyText"></p>
+        </div>
+        <p class="chartHint" id="chartHint">Pulsa un grupo de cualquiera de las dos gráficas para filtrar la lista.</p>
+      </section>
+
+      <!-- Franja 3 · Lista de citas a todo el ancho -->
+      <section class="resSources" id="sources" aria-labelledby="sTitle">
+        <div class="sourcesHead">
+          <h2 id="sTitle" class="sourcesTitle" tabindex="-1">¿Quién cita este artículo?</h2>
+          <p id="subset" class="sourcesDesc" aria-live="polite"></p>
+        </div>
+        <div class="filterState" id="filterState" hidden>
+          <p class="filterText"><span class="filterKind" id="filterKind"></span> <span id="filterDesc"></span></p>
+          <button type="button" id="clearGroup" class="clearFilterBtn">Quitar filtro <span aria-hidden="true">×</span></button>
+        </div>
+        <div class="tools" role="group" aria-label="Filtrar solo esta lista">
+          <label class="find">
+            <span class="toolCap" id="filterCaption">Filtrar la lista</span>
+            <span class="findBox">
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 3.5h15l-5.8 6.9v5.4l-3.4 1.8v-7.2Z"/></svg>
+              <input id="query" type="search" placeholder="Nombre de la norma o texto de la cita" autocomplete="off">
+            </span>
+          </label>
+          <label class="select">
+            <span class="toolCap">Grupo</span>
+            <span class="selectBox"><select id="scope"></select></span>
+          </label>
+          <label class="select pageSize">
+            <span class="toolCap">Por página</span>
+            <span class="selectBox"><select id="pageSize"><option value="10" selected>10 normas</option><option value="25">25 normas</option><option value="50">50 normas</option></select></span>
+          </label>
+        </div>
+        <div id="list" class="list"></div>
+        <nav class="row pager" id="pager" aria-label="Páginas de la lista">
+          <button type="button" id="back">← Anterior</button>
+          <span id="position" aria-live="polite"></span>
+          <button type="button" id="next">Siguiente →</button>
+        </nav>
+      </section>
+    </div>
+  </div>
+
+  <!-- Acceso fijo y discreto al método: franja fina pegada al borde inferior que se
+       despliega hacia arriba. En su sitio natural queda justo encima del pie. -->
+  <div class="metodoDock" id="metodoDock">
+    <div class="metodoBar">
+      <button type="button" id="metodoBtn" class="metodoBtn" aria-expanded="false" aria-controls="metodoPanel">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 10 8 5.5 12.5 10"/></svg>Cómo se cuentan las citas
+      </button>
+      <span class="metodoNota">Citas explícitas · BOE a 12 dic 2026</span>
+    </div>
+    <div class="metodoPanel" id="metodoPanel" role="region" aria-labelledby="metodoBtn" hidden>
+      <div class="metodoInner">
+        <h2 class="metodoTitle">Cómo se cuentan las citas</h2>
+        <p>Se cuentan las citas explícitas que el programa detectó en el texto de las normas y que llevan a un artículo o disposición vigente. Solo se incluyen las que proceden de normas y preceptos vigentes en el BOE a 12 de diciembre de 2026.</p>
+        <p>Cada aparición cuenta, aunque una norma cite varias veces el mismo precepto. Las citas desde otros preceptos de la propia norma se suman al total y se muestran aparte. Las que salen del mismo precepto consultado no se cuentan. Si una norma tiene varios preceptos vigentes con el mismo número, no se muestra recuento, porque las citas no indican a cuál se refieren.</p>
+        <p>La gráfica por tipo de norma suma citas y agrupa las normas por rango. Si hay más de tres rangos, los menos frecuentes se reúnen en «Otras normas». La gráfica por frecuencia cuenta normas según cuántas veces citan el precepto, incluida la propia norma si se cita a sí misma. Las dos filtran la misma lista; elegir un grupo sustituye el filtro anterior. Los gráficos de Datos cuentan normas en lugar de citas, como explica su método.</p>
+        <p>Cada cita muestra el fragmento breve que guardó el programa, desde la mención. No es el texto completo del precepto. Los puntos suspensivos marcan dónde se corta. Pegados a una palabra («Constitu…»), esa palabra puede estar incompleta. Separados, se omite lo que sigue. No se completa ni se reescribe ningún texto.</p>
+        <p>La detección es automática: el programa busca menciones explícitas y puede omitir citas o resolver mal alguna. Lean 4 comprueba propiedades del modelo de citas ya extraído, como que el artículo citado exista y siga vigente, pero no que cada cita se haya leído bien ni sus efectos jurídicos.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<!-- PIE COMÚN A LAS DOS VISTAS                                          -->
+<!-- ================================================================== -->
+<footer class="pie" id="pie">
+  <div class="pieMarca">
+    <p class="pieLogo">
+      <svg viewBox="0 0 56 40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+        <path d="M28 8Q16 0 5 5L4 30Q17 27 28 34Q38 27 52 30L51 5Q39 0 28 8V34M1 9L1 34Q17 31 28 38Q39 31 55 34L55 9"/>
+        <path d="M40 3L45 3V16L42.5 13L40 16Z" fill="#a43e32" stroke="none"/>
+      </svg>
+      <span>Derecho español <i>en Lean</i></span>
+    </p>
+    <p class="pieLema">Qué normas citan cada artículo de la legislación estatal consolidada. Proyecto independiente, sin relación con la Agencia Estatal BOE.</p>
+  </div>
+  <div class="pieCols">
+    <div class="pieCol">
+      <h2 class="pieCap">Fuente</h2>
+      <p>Basado en datos de la Agencia Estatal Boletín Oficial del Estado. Textos consolidados a <b>12 dic 2026</b>.</p>
+      <a href="https://www.boe.es/datosabiertos/api/legislacion-consolidada" target="_blank" rel="noopener">Datos abiertos del BOE ↗</a>
+    </div>
+    <div class="pieCol">
+      <h2 class="pieCap">Método</h2>
+      <p>Citas explícitas detectadas automáticamente. Pueden faltar o sobrar referencias. El recuento no determina efectos jurídicos.</p>
+      <a href="https://github.com/QuiqueAlfa/lean-derecho-es/blob/main/VERIFICATION.md" target="_blank" rel="noopener">Metodología y verificación ↗</a>
+    </div>
+    <div class="pieCol">
+      <h2 class="pieCap">Código y resultados</h2>
+      <a class="pieGithub" href="https://github.com/QuiqueAlfa/lean-derecho-es" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.11.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.52-1.35-1.29-1.7-1.29-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.71 1.27 3.38.98.1-.75.41-1.27.74-1.56-2.57-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.2-3.11-.12-.29-.52-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11.4 11.4 0 0 1 5.8 0c2.21-1.5 3.19-1.19 3.19-1.19.64 1.6.23 2.78.12 3.07a4.49 4.49 0 0 1 1.19 3.11c0 4.45-2.72 5.43-5.3 5.72.42.36.79 1.06.79 2.15v3.18c0 .31.21.68.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>
+        <span>QuiqueAlfa/lean-derecho-es ↗</span>
+      </a>
+      <a href="https://github.com/QuiqueAlfa/lean-derecho-es/tree/main/results" target="_blank" rel="noopener">Resultados calculados ↗</a>
+    </div>
+  </div>
+  <p class="pieLegal">Código bajo <a href="https://github.com/QuiqueAlfa/lean-derecho-es/blob/main/LICENSE" target="_blank" rel="noopener">PolyForm Noncommercial 1.0.0 ↗</a> · Datos reutilizados conforme al <a href="https://www.boe.es/informacion/aviso_legal/index.php?lang=es" target="_blank" rel="noopener">aviso legal de la AEBOE ↗</a></p>
+</footer>
+
+</div>
+
+<!-- Diálogo del vídeo de presentación -->
+<dialog id="player" class="screen" aria-labelledby="videoTitle">
+  <div class="filmHead">
+    <h2 id="videoTitle">¿Puede <i>compilarse</i> un país?</h2>
+    <button id="closeFilm" class="dismiss" type="button" autofocus aria-label="Cerrar vídeo">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 5l12 12M5 17 17 5"/></svg>
+    </button>
+  </div>
+  <video id="film" controls playsinline preload="none" aria-labelledby="videoTitle" data-src="./media/presentacion.mp4"></video>
+  <p id="videoError" class="failed" role="status" hidden>No se ha podido reproducir el vídeo. <a href="./media/presentacion.mp4" target="_blank" rel="noopener">Abrir el MP4 ↗</a> o leer la transcripción.</p>
+  <p class="credits">Música de Galen Huckins / Blue Dot Sessions (<a href="https://www.sessions.blue/" target="_blank" rel="noopener">www.sessions.blue</a>), <a href="https://bluedotsessions.bandcamp.com/track/denzel-sprak" target="_blank" rel="noopener">«Denzel Sprak»</a> (CloudCover). Fragmento sincronizado, con fundidos y efectos añadidos. <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a></p>
+  <details id="transcript">
+    <summary>Transcripción del vídeo</summary>
+    <p><i>Música instrumental, sonidos de lápiz y papel. El texto aparece en pantalla.</i></p>
+    <p>Las leyes se citan unas a otras. ¿Y si desaparece un artículo? ¿Puede compilarse un país?</p>
+    <p>Analizamos 8.878 normas estatales del BOE. Encontramos 296.854 referencias. ¿Existe el artículo? ¿Sigue vigente?</p>
+    <p>Con Lean 4 verificamos el modelo de esas referencias. Para evaluar la extracción, revisamos a mano 480 casos.</p>
+    <p><i>En el gráfico de citas destaca el artículo 14.</i> El artículo más citado de la Ley 39/2015. Al artículo 14 lo citan otras 170 normas.</p>
+    <p><strong>Simulación.</strong> ¿Y si lo derogásemos? 285 referencias quedarían sin destino. 283 de otras normas y 2 de la propia ley.</p>
+    <p>Antes de cambiar una ley, podemos saber qué citas habría que revisar.</p>
+    <p>Derecho español en Lean · <a href="https://github.com/QuiqueAlfa/lean-derecho-es" target="_blank" rel="noopener">github.com/QuiqueAlfa/lean-derecho-es</a></p>
+  </details>
+</dialog>
+
+</main>
+<script src="./indice.js"></script>
+<script src="./buscador.js"></script>
+<script src="./sitio.js"></script>
+</body>
+</html>
