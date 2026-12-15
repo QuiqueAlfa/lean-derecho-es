@@ -298,9 +298,83 @@
   }
 
   /* ================================================================== *
+   * 1b. RADIOGRAFÍA DE LAS 296.854 REFERENCIAS (PORTADA)
+   * ================================================================== */
+  function initCorpusInsights() {
+    const wrap = $('distBarsWrap'), barL = $('distBarLeft'), barR = $('distBarRight');
+    const legend = $('distLegend'), read = $('distRead');
+    if (!wrap || !barL || !barR || !legend || !read) return;
+
+    const LEFT = [
+      { id: 'valid', label: 'A preceptos vigentes', n: 157960, txt: '157.960', color: '#116253',
+        lead: '157.960 citas a preceptos vigentes',
+        rest: ' (92,2 % de las resueltas · 53,2 % del total): conectan un precepto vigente con otro precepto vigente y son las que consulta el Explorador.' },
+      { id: 'inact', label: 'A normas o preceptos no vigentes', n: 12857, txt: '12.857', color: '#a06821',
+        lead: '12.857 citas a normas o preceptos no vigentes',
+        rest: ' (7,5 % de las resueltas · 4,3 % del total): en 2.099 de las 6.865 normas vigentes (30,6 %), hacia normas derogadas, anuladas o con vigencia agotada, o preceptos derogados. Pulsa para explorarlas.',
+        cat: 'inactivas' },
+      { id: 'dang', label: 'Sin precepto localizado (candidatos)', n: 506, txt: '506', color: '#a23f32',
+        lead: '506 citas sin precepto localizado (candidatos)',
+        rest: ' (0,3 % de las resueltas · 0,17 % del total): la designación citada no aparece en los preceptos reconocidos de la norma destino. Mezcla falsos positivos y erratas reales del BOE. Pulsa para revisarlas.',
+        cat: 'dangling' }
+    ];
+    const RIGHT = [
+      { id: 'outin', label: 'Desde normas no vigentes', n: 48743, txt: '48.743', color: '#c4c7b4',
+        lead: '48.743 citas emitidas desde normas no vigentes',
+        rest: ' (16,4 % del total): proceden de las 2.013 normas derogadas, anuladas o con vigencia agotada y se contabilizan aparte para no inflar avisos.' },
+      { id: 'amb', label: 'Ambiguas (abstención)', n: 45151, txt: '45.151', color: '#9eb6ac',
+        lead: '45.151 citas ambiguas sin resolución automática',
+        rest: ' (15,2 % del total): expresiones como «el artículo anterior» o citas en texto entrecomillado donde el extractor se abstiene para evitar atribuciones erróneas.' },
+      { id: 'ext', label: 'Fuera del corpus estatal (UE / CC. AA.)', n: 31637, txt: '31.637', color: '#b7c7be',
+        lead: '31.637 citas fuera del corpus estatal consolidado',
+        rest: ' (10,7 % del total): apuntan a Derecho de la Unión Europea, normativa autonómica o textos históricos no consolidados en el BOE.' }
+    ];
+    const ALL = [...LEFT, ...RIGHT];
+
+    function setHover(id) {
+      wrap.classList.toggle('hovering', !!id);
+      wrap.querySelectorAll('.distSeg').forEach(s => s.classList.toggle('hot', s.dataset.id === id));
+      legend.querySelectorAll('button').forEach(b => b.classList.toggle('hot', b.dataset.id === id));
+      const d = ALL.find(x => x.id === id) || LEFT[0];
+      const sp = el('span');
+      sp.append(el('strong', null, d.lead), d.rest);
+      read.replaceChildren(sp);
+    }
+
+    function addGroup(items, target, total) {
+      for (const d of items) {
+        const seg = el('button', 'distSeg');
+        seg.type = 'button';
+        seg.dataset.id = d.id;
+        seg.style.flex = String(Math.max(d.n / total, 0.025));
+        seg.style.background = d.color;
+        seg.setAttribute('aria-label', d.label + ': ' + d.txt);
+        seg.onmouseenter = seg.onfocus = () => setHover(d.id);
+        seg.onmouseleave = seg.onblur = () => setHover(null);
+        seg.onclick = () => { if (d.cat) entrarHallazgos({ cat: d.cat, push: true }); else setHover(d.id); };
+        target.append(seg);
+
+        const leg = el('button');
+        leg.type = 'button';
+        leg.dataset.id = d.id;
+        const sw = el('span', 'distSwatch');
+        sw.style.background = d.color;
+        leg.append(sw, d.label + ' ', el('b', null, d.txt));
+        leg.onmouseenter = leg.onfocus = () => setHover(d.id);
+        leg.onmouseleave = leg.onblur = () => setHover(null);
+        leg.onclick = seg.onclick;
+        legend.append(leg);
+      }
+    }
+    addGroup(LEFT, barL, 171323);
+    addGroup(RIGHT, barR, 125531);
+  }
+
+  /* ================================================================== *
    * 2. ESTADO GLOBAL: VISTA EDITORIAL <-> VISTA EXPLORADOR + HISTORIAL
    * ================================================================== */
   let currentVista = 'editorial';
+  let currentModo = 'citas'; // 'citas' | 'hallazgos'
   let savedEditorialScroll = 0;
   let lastSearch = location.search;
   let filtro = null, page = 0, pageSize = 10;
@@ -310,17 +384,27 @@
   let montado = false, corteTxt = '';
   let drawDataFn = null;
 
+  // Estado del modo Hallazgos
+  const H_CATS = ['inactivas', 'duplicados', 'dangling'];
+  let hCat = 'inactivas', hFiltro = null, hPage = 0, hPageSize = 10;
+  let hGroupsA = [], hGroupsB = [], hItems = [], hTicket = 0;
+  const hCache = new Map();
+
   const shown = () => view && { norma: view.norma.id, articulo: view.articulo.id };
   const campo = () => document.getElementById('buscarNorma') || $('buscador');
 
-  function urlForState(vista, consulta, hash) {
+  function urlForState(vista, consulta, hash, modo = 'citas', cat = 'inactivas') {
     const u = new URL(location.href);
     const p = u.searchParams;
     p.delete('vista');
     p.delete('norma');
     p.delete('articulo');
+    p.delete('tipo');
     if (vista === 'explorador') {
-      if (consulta && !same(consulta, inicio)) {
+      if (modo === 'hallazgos') {
+        p.set('vista', 'hallazgos');
+        if (H_CATS.includes(cat)) p.set('tipo', cat);
+      } else if (consulta && !same(consulta, inicio)) {
         p.set('norma', consulta.norma);
         p.set('articulo', consulta.articulo);
       } else {
@@ -336,23 +420,29 @@
 
   function stateFromUrl() {
     const p = new URLSearchParams(location.search);
+    if (p.get('vista') === 'hallazgos') {
+      const t = (p.get('tipo') || 'inactivas').trim();
+      return { vista: 'explorador', modo: 'hallazgos', cat: H_CATS.includes(t) ? t : 'inactivas', consulta: null };
+    }
     if (p.has('norma') || p.has('articulo')) {
       return {
         vista: 'explorador',
+        modo: 'citas',
+        cat: 'inactivas',
         consulta: { norma: (p.get('norma') || '').trim(), articulo: (p.get('articulo') || '').trim() }
       };
     }
     if (p.get('vista') === 'explorador' || location.hash === '#explorador') {
-      return { vista: 'explorador', consulta: inicio };
+      return { vista: 'explorador', modo: 'citas', cat: 'inactivas', consulta: inicio };
     }
-    return { vista: 'editorial', consulta: null };
+    return { vista: 'editorial', modo: 'citas', cat: 'inactivas', consulta: null };
   }
 
-  function pushUrl(vista, consulta, hash) {
-    const nextHref = urlForState(vista, consulta, hash);
+  function pushUrl(vista, consulta, hash, modo = currentModo, cat = hCat) {
+    const nextHref = urlForState(vista, consulta, hash, modo, cat);
     if (nextHref !== location.href) {
       try {
-        history.pushState({ vista, consulta: consulta || null }, '', nextHref);
+        history.pushState({ vista, modo, cat, consulta: consulta || null }, '', nextHref);
       } catch (e) { /* file:// fallback */ }
     }
     lastSearch = location.search;
@@ -364,6 +454,31 @@
     btn.textContent = savedEditorialScroll > 420 ? '← Volver donde estabas' : '← Portada';
   }
 
+  function applyExplorerMode(modo) {
+    currentModo = modo === 'hallazgos' ? 'hallazgos' : 'citas';
+    const isH = currentModo === 'hallazgos';
+    $('resultado').hidden = isH;
+    $('hallazgosPanel').hidden = !isH;
+    $('modoCitas').setAttribute('aria-pressed', String(!isH));
+    $('modoHallazgos').setAttribute('aria-pressed', String(isH));
+    $('expTitle').textContent = isH ? 'Explorador · Hallazgos del BOE' : 'Explorador de citas';
+    const mc = $('metodoCitas'), mh = $('metodoHallazgos');
+    if (mc) mc.hidden = isH;
+    if (mh) mh.hidden = !isH;
+    const btn = $('metodoBtn');
+    if (btn) {
+      const svg = btn.querySelector('svg');
+      btn.replaceChildren(svg, isH ? 'Cómo leer estos hallazgos' : 'Cómo se cuentan las citas');
+    }
+    const nota = document.querySelector('#metodoDock .metodoNota');
+    if (nota) nota.textContent = isH ? 'Auditoría de 480 casos · BOE a 12 dic 2026' : 'Citas explícitas · BOE a 12 dic 2026';
+    if (isH) {
+      llamar('cerrar');
+      buscando(false);
+    }
+    cerrarMetodo();
+  }
+
   function entrarExplorador({ consulta = null, enfocarBuscador = false, push = true } = {}) {
     if (currentVista === 'editorial') {
       savedEditorialScroll = window.scrollY;
@@ -371,6 +486,7 @@
     currentVista = 'explorador';
     $('vista-editorial').hidden = true;
     $('vista-explorador').hidden = false;
+    applyExplorerMode('citas');
     updateBackButtonLabel();
     animateArcs();
     updateNavCurrent();
@@ -381,7 +497,7 @@
     if (debeCargar) {
       load(objetivo, { push, where: 'search', anchor: null });
     } else if (push) {
-      pushUrl('explorador', shown());
+      pushUrl('explorador', shown(), '', 'citas');
     }
 
     if (enfocarBuscador) {
@@ -390,6 +506,22 @@
       llamar('cerrar');
       $('expTitle').focus({ preventScroll: true });
     }
+  }
+
+  function entrarHallazgos({ cat = hCat, push = true } = {}) {
+    if (currentVista === 'editorial') {
+      savedEditorialScroll = window.scrollY;
+    }
+    currentVista = 'explorador';
+    $('vista-editorial').hidden = true;
+    $('vista-explorador').hidden = false;
+    applyExplorerMode('hallazgos');
+    updateBackButtonLabel();
+    animateArcs();
+    updateNavCurrent();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    loadHallazgos(H_CATS.includes(cat) ? cat : 'inactivas', { push });
+    $('expTitle').focus({ preventScroll: true });
   }
 
   function salirExplorador({ destino = null, restaurarScroll = true, push = true } = {}) {
@@ -1251,6 +1383,364 @@
   }
 
   /* ================================================================== *
+   * 3b. MODO HALLAZGOS DEL BOE (inactivas, duplicados, sin destino)
+   * ================================================================== */
+  const H_META = {
+    inactivas: {
+      linea: '<strong>¿Qué es esto?</strong> Citas dentro de normas estatales consolidadas vigentes que señalan una norma no vigente —derogada, anulada o con vigencia agotada— (<b>9.367</b>) o un precepto derogado dentro de una norma que sigue vigente (<b>3.490</b>). Aparecen en <b>2.099</b> de las 6.865 normas vigentes (<b>30,6 %</b>) e incluyen remisiones vivas, mandatos modificativos y disposiciones transitorias.',
+      titleA: 'Por tipo de destino', subA: 'Normas no vigentes frente a preceptos derogados en normas vigentes', unitA: 'de las 12.857 citas',
+      titleB: 'Normas no vigentes más citadas', subB: 'Qué normas derogadas, anuladas o agotadas reciben más citas', unitB: 'de las 12.857 citas',
+      listTitle: 'Citas a normas o preceptos no vigentes',
+      metodoTitle: 'Citas a normas o preceptos no vigentes (12.857)',
+      metodoBody: 'En la auditoría manual sobre muestra reservada (60 casos), la fiabilidad ponderada es del 97,8 % (37/37 en normas no vigentes con precepto, 12/13 en preceptos derogados de normas vigentes y 0 errores de estado de vigencia). El 61,9 % son remisiones vivas, el 27,9 % mandatos modificativos y el 8,0 % cláusulas derogatorias o transitorias: citar una norma no vigente puede ser intencionado.'
+    },
+    duplicados: {
+      linea: '<strong>¿Qué es esto?</strong> Dos o más preceptos activos (artículos o disposiciones) con idéntica designación dentro del mismo documento consolidado del BOE (<b>854</b> casos en <b>166</b> de las 6.865 normas vigentes, un <b>2,4 %</b>). En auditoría, el <b>93,3 %</b> son documentos compuestos (p. ej., real decreto aprobatorio y reglamento) y el <b>3,3 %</b> erratas reales de numeración.',
+      titleA: 'Por clase de precepto', subA: 'Artículos frente a disposiciones con designación duplicada', unitA: 'de las 854 designaciones',
+      titleB: 'Normas con más duplicidades', subB: 'Documentos consolidados del BOE con más designaciones duplicadas', unitB: 'de las 854 designaciones',
+      listTitle: 'Designaciones de precepto duplicadas en una misma norma',
+      metodoTitle: 'Designaciones de precepto duplicadas (854)',
+      metodoBody: 'Fidelidad estructural medida en muestra reservada: 58/60 (96,7 %, IC 95 % [88,6 %, 99,1 %]), con 0 falsos positivos por bloques derogados. El 93,3 % corresponde a documentos compuestos del BOE (norma aprobatoria y reglamento o anexos) y el 3,3 % a erratas reales de rotulación en el mismo cuerpo normativo.'
+    },
+    dangling: {
+      linea: '<strong>¿Qué es esto?</strong> Citas detectadas en normas vigentes cuya designación no figura entre los preceptos reconocidos de la norma vigente destino (<b>506</b> casos en <b>192</b> normas, el <b>0,17 %</b> de las 296.854). <b>No son 506 errores:</b> en la muestra reservada, <b>6 de 60 (10,0 %)</b> fueron erratas reales publicadas en el BOE y la mayoría falsos positivos del extractor.',
+      titleA: 'Por alcance de la cita', subA: 'Citas hacia otra norma frente a autorreferencias', unitA: 'de los 506 candidatos',
+      titleB: 'Revisión manual en auditoría', subB: 'Pulsa el primer trazo para ir directo a las erratas confirmadas', unitB: 'de los 506 candidatos',
+      listTitle: 'Citas sin precepto localizado (candidatos a revisar)',
+      metodoTitle: 'Citas sin precepto localizado (506 candidatos)',
+      metodoBody: 'Al ser un fenómeno rarísimo (0,17 % de las 296.854 referencias), incluso una tasa de error pequeña del extractor genera la mayoría de candidatos (49/60 FP en muestra reservada; 6/60 = 10,0 % erratas reales, IC 95 % [4,7 %, 20,1 %]; 5/60 = 8,3 % singularidades XML). Úsese siempre como lista priorizada a revisar.'
+    }
+  };
+  const H_TONES = ['#116253', '#247864', '#4f9482', '#7daea0'];
+
+  function hComputeGroups(cat, items) {
+    if (cat === 'inactivas') {
+      const leyDer = [], artDer = [], verif = [];
+      const byTgt = new Map();
+      for (const it of items) {
+        if (it.categoria === 'inactive_block') artDer.push(it);
+        else {
+          leyDer.push(it);
+          const cur = byTgt.get(it.destino.id) || { norma: it.destino, items: [], srcs: new Set() };
+          cur.items.push(it);
+          cur.srcs.add(it.origen.id);
+          byTgt.set(it.destino.id, cur);
+        }
+        if (it.verificado) verif.push(it);
+      }
+      const gA = [
+        { key: 'a:ley', label: 'Normas no vigentes (derogadas, anuladas o agotadas)', sub: fmt(byTgt.size) + ' normas destino', items: leyDer, hue: H_TONES[0] },
+        { key: 'a:art', label: 'Preceptos derogados en normas vigentes', sub: fmt(new Set(artDer.map(x => x.origen.id)).size) + ' normas citantes', items: artDer, hue: H_TONES[1] },
+        { key: 'a:vp', label: 'Ejemplos auditados a mano', sub: 'Verificados contra el XML del BOE', items: verif, hue: '#a06821' }
+      ];
+      const top = [...byTgt.values()].sort((a, b) => b.items.length - a.items.length);
+      const top3 = top.slice(0, 3);
+      const topIds = new Set(top3.map(x => x.norma.id));
+      const resto = leyDer.filter(x => !topIds.has(x.destino.id));
+      const gB = [
+        ...top3.map((t, i) => ({
+          key: 'b:' + t.norma.id,
+          label: normShort(t.norma),
+          sub: count(t.srcs.size, 'norma vigente', 'normas vigentes'),
+          items: t.items,
+          hue: H_TONES[i]
+        })),
+        { key: 'b:otras', label: 'Otras ' + fmt(Math.max(0, top.length - 3)) + ' normas no vigentes', sub: 'Resto de normas inactivas citadas', items: resto, hue: H_TONES[3] }
+      ];
+      return [gA, gB];
+    }
+    if (cat === 'duplicados') {
+      const arts = items.filter(x => !x.esDisposicion);
+      const disps = items.filter(x => x.esDisposicion);
+      const verif = items.filter(x => x.verificado);
+      const byLaw = new Map();
+      for (const it of items) {
+        const cur = byLaw.get(it.norma.id) || { norma: it.norma, items: [] };
+        cur.items.push(it);
+        byLaw.set(it.norma.id, cur);
+      }
+      const top = [...byLaw.values()].sort((a, b) => b.items.length - a.items.length);
+      const top3 = top.slice(0, 3);
+      const topIds = new Set(top3.map(x => x.norma.id));
+      const resto = items.filter(x => !topIds.has(x.norma.id));
+      return [
+        [
+          { key: 'a:art', label: 'Artículos con designación duplicada', sub: 'Sobre todo norma aprobatoria + reglamento o anexos', items: arts, hue: H_TONES[0] },
+          { key: 'a:disp', label: 'Disposiciones con designación duplicada', sub: 'Adicionales, transitorias y finales', items: disps, hue: H_TONES[1] },
+          { key: 'a:vp', label: 'Erratas de numeración confirmadas', sub: 'Verificadas a mano en el BOE', items: verif, hue: '#a23f32' }
+        ],
+        [
+          ...top3.map((t, i) => ({
+            key: 'b:' + t.norma.id,
+            label: normShort(t.norma),
+            sub: t.norma.id,
+            items: t.items,
+            hue: H_TONES[i]
+          })),
+          { key: 'b:otras', label: 'Otras ' + fmt(Math.max(0, top.length - 3)) + ' normas vigentes', sub: 'Resto de normas con duplicidades', items: resto, hue: H_TONES[3] }
+        ]
+      ];
+    }
+    // dangling
+    const cruz = items.filter(x => !x.propia);
+    const prop = items.filter(x => x.propia);
+    const verif = items.filter(x => x.verificado);
+    const resto = items.filter(x => !x.verificado);
+    return [
+      [
+        { key: 'a:cruz', label: 'Cita hacia otra norma', sub: fmt(new Set(cruz.map(x => x.origen.id)).size) + ' normas origen', items: cruz, hue: H_TONES[0] },
+        { key: 'a:prop', label: 'Autorreferencia (misma norma)', sub: fmt(new Set(prop.map(x => x.origen.id)).size) + ' normas origen', items: prop, hue: H_TONES[1] }
+      ],
+      [
+        { key: 'b:vp', label: 'Erratas confirmadas en auditoría', sub: 'Comprobadas contra el XML oficial del BOE', items: verif, hue: '#a23f32' },
+        { key: 'b:cand', label: 'Resto de candidatos por revisar', sub: 'Incluye falsos positivos del extractor', items: resto, hue: H_TONES[2] }
+      ]
+    ];
+  }
+
+  function hRenderCharts() {
+    const meta = H_META[hCat];
+    const total = hItems.length || 1;
+    $('hTitleA').textContent = meta.titleA;
+    $('hSubA').textContent = meta.subA;
+    $('hUnitA').textContent = meta.unitA;
+    $('hTitleB').textContent = meta.titleB;
+    $('hSubB').textContent = meta.subB;
+    $('hUnitB').textContent = meta.unitB;
+    $('hChartA').classList.toggle('filtrando', !!hFiltro && hFiltro.startsWith('a:'));
+    $('hChartB').classList.toggle('filtrando', !!hFiltro && hFiltro.startsWith('b:'));
+
+    function paint(containerId, insightId, groups) {
+      const box = $(containerId);
+      box.replaceChildren();
+      const sel = groups.find(g => g.key === hFiltro);
+      const lead = sel || groups[0];
+      $(insightId).textContent = lead
+        ? fmt(lead.items.length) + ' casos (' + pctLabel(lead.items.length, total) + ') en «' + lead.label + '».'
+        : '';
+      groups.forEach((g, i) => {
+        const active = hFiltro === g.key;
+        const dim = !!hFiltro && !active;
+        const btn = el('button', 'inkRow' + (dim ? ' dim' : ''));
+        btn.type = 'button';
+        btn.style.setProperty('--hue', g.hue);
+        btn.style.setProperty('--share', String(Math.max(g.items.length / total, 0.015)));
+        btn.style.setProperty('--i', String(i));
+        btn.setAttribute('aria-pressed', String(active));
+        const top = el('span', 'inkTop');
+        const nm = el('span', 'inkName', g.label);
+        if (g.sub) nm.append(el('small', null, g.sub));
+        const val = el('span', 'inkVal');
+        val.append(el('strong', null, fmt(g.items.length)), ' ', el('small', null, pctLabel(g.items.length, total)));
+        top.append(nm, val);
+        const track = el('span', 'inkTrack');
+        const stroke = el('span', 'inkStroke');
+        stroke.append(el('span', 'inkTerm'));
+        track.append(stroke);
+        btn.append(top, track);
+        btn.onclick = () => {
+          hFiltro = hFiltro === g.key ? null : g.key;
+          hPage = 0;
+          hRenderAll();
+        };
+        box.append(btn);
+      });
+    }
+    paint('hRowsA', 'hInsightA', hGroupsA);
+    paint('hRowsB', 'hInsightB', hGroupsB);
+
+    const scope = $('hScope');
+    scope.replaceChildren(new Option('Todos (' + fmt(hItems.length) + ')', ''));
+    const addOptGroup = (lbl, groups) => {
+      const og = document.createElement('optgroup');
+      og.label = lbl;
+      for (const g of groups) og.append(new Option(g.label + ' (' + fmt(g.items.length) + ')', g.key));
+      scope.append(og);
+    };
+    addOptGroup(meta.titleA, hGroupsA);
+    addOptGroup(meta.titleB, hGroupsB);
+    scope.value = hFiltro || '';
+  }
+
+  function hMatchText(it, q) {
+    if (!q) return true;
+    const hay = hCat === 'duplicados'
+      ? [it.norma.corto, it.norma.titulo, it.norma.id, it.designacion, it.nota, it.bloques.join(' ')].join(' ')
+      : [it.origen.corto, it.origen.titulo, it.origen.id, it.tituloBloque, it.destino.corto, it.destino.titulo, it.destino.id, it.designacion, it.texto, it.nota].join(' ');
+    return norm(hay).includes(q);
+  }
+
+  function hRenderList() {
+    const meta = H_META[hCat];
+    $('hListTitle').textContent = meta.listTitle;
+    const allGroups = [...hGroupsA, ...hGroupsB];
+    const activeGroup = hFiltro ? allGroups.find(g => g.key === hFiltro) : null;
+    const base = activeGroup ? activeGroup.items : hItems;
+    const q = norm(($('hQuery').value || '').trim());
+    const filtered = q ? base.filter(it => hMatchText(it, q)) : base;
+
+    const fs = $('hFilterState');
+    if (activeGroup) {
+      $('hFilterKind').textContent = 'Filtro activo:';
+      $('hFilterDesc').replaceChildren(el('b', null, activeGroup.label), ' (' + fmt(activeGroup.items.length) + ')');
+      fs.hidden = false;
+    } else {
+      fs.hidden = true;
+    }
+
+    const total = filtered.length;
+    const pages = Math.max(1, Math.ceil(total / hPageSize));
+    if (hPage >= pages) hPage = pages - 1;
+    const start = hPage * hPageSize;
+    const slice = filtered.slice(start, start + hPageSize);
+
+    $('hSubset').textContent = total === hItems.length
+      ? count(total, 'caso registrado', 'casos registrados')
+      : fmt(total) + ' de ' + fmt(hItems.length) + ' casos';
+
+    const listEl = $('hList');
+    listEl.replaceChildren();
+    if (!slice.length) {
+      listEl.append(el('p', 'listEmpty', 'Ningún caso coincide con el filtro actual.'));
+    } else {
+      slice.forEach((it, idx) => {
+        const det = document.createElement('details');
+        if (idx === 0 && hPage === 0 && (it.verificado || q)) det.open = true;
+        const sum = document.createElement('summary');
+        const title = el('span', 'normTitle');
+        const tag = el('span', 'tag');
+        const qBox = el('div', 'quote');
+
+        if (hCat === 'duplicados') {
+          title.append(normShort(it.norma) + ' · ' + cap1(it.designacion));
+          title.append(el('small', null, it.norma.id + ' · ' + it.veces + ' bloques activos: ' + it.bloques.join(', ')));
+          if (it.verificado) tag.append(el('span', 'hVpTag', 'Errata confirmada'));
+          tag.append(it.veces + ' bloques');
+          qBox.append(it.norma.titulo);
+          if (it.nota) qBox.append(el('span', 'hNote', it.nota));
+          else qBox.append(el('span', 'hNote', 'La misma designación aparece en ' + it.veces + ' bloques activos de este documento consolidado del BOE.'));
+          const links = el('span', 'hRowLinks');
+          it.bloques.slice(0, 6).forEach((b, k) => {
+            const a = el('a', null, 'Bloque ' + (k + 1) + ' (' + b + ') en el BOE ↗');
+            a.href = boeUrl(null, it.norma.id, b);
+            a.target = '_blank'; a.rel = 'noopener';
+            links.append(a);
+          });
+          qBox.append(links);
+        } else {
+          const destLabel = normShort(it.destino) + ' (' + it.designacion + ')';
+          title.append(normShort(it.origen) + ' · ' + (it.tituloBloque || it.bloque) + ' → ' + destLabel);
+          const subTxt = hCat === 'inactivas'
+            ? (it.categoria === 'inactive_block'
+              ? 'Precepto derogado dentro de una norma vigente · ' + it.origen.id + ' → ' + it.destino.id
+              : 'Norma destino ' + it.destino.estado.replace(/_/g, ' ') + ' · ' + it.origen.id + ' → ' + it.destino.id)
+            : (it.propia
+              ? 'Autorreferencia a precepto no localizado · ' + it.origen.id
+              : 'Cita cruzada a precepto no localizado · ' + it.origen.id + ' → ' + it.destino.id);
+          title.append(el('small', null, subTxt));
+          if (it.verificado) tag.append(el('span', 'hVpTag', hCat === 'dangling' ? 'Errata confirmada' : 'Auditado'));
+          const estDest = it.destino.estado === 'anulada' ? 'Norma anulada'
+            : it.destino.estado === 'vigencia_agotada' ? 'Vigencia agotada' : 'Norma derogada';
+          tag.append(hCat === 'inactivas'
+            ? (it.categoria === 'inactive_block' ? 'Precepto derogado' : estDest)
+            : (it.propia ? 'Misma norma' : 'Otra norma'));
+
+          const ex = extracto(it.texto);
+          if (ex) {
+            qBox.append('«' + ex.texto);
+            if (ex.fin === 'cortado') qBox.append(el('span', 'omit', '…'));
+            else if (ex.fin === 'omitido') qBox.append(el('span', 'omit', ' …'));
+            qBox.append('»');
+          }
+          if (it.nota) qBox.append(el('span', 'hNote', it.nota));
+          const links = el('span', 'hRowLinks');
+          const aSrc = el('a', null, 'Abrir origen en el BOE ↗');
+          aSrc.href = it.urlOrigen; aSrc.target = '_blank'; aSrc.rel = 'noopener';
+          links.append(aSrc);
+          if (it.destino.id !== it.origen.id) {
+            const aTgt = el('a', null, 'Ver norma destino en el BOE ↗');
+            aTgt.href = it.urlDestino; aTgt.target = '_blank'; aTgt.rel = 'noopener';
+            links.append(aTgt);
+          }
+          qBox.append(links);
+        }
+
+        sum.append(title, tag);
+        det.append(sum, qBox);
+        listEl.append(det);
+      });
+    }
+
+    $('hPager').hidden = pages <= 1;
+    $('hBack').disabled = hPage <= 0;
+    $('hNext').disabled = hPage >= pages - 1;
+    $('hPosition').textContent = total
+      ? 'Página ' + (hPage + 1) + ' de ' + pages + ' · ' + fmt(start + 1) + '–' + fmt(Math.min(start + hPageSize, total)) + ' de ' + fmt(total)
+      : '';
+  }
+
+  function hRenderAll() {
+    hRenderCharts();
+    hRenderList();
+  }
+
+  async function loadHallazgos(cat, { push = false } = {}) {
+    hCat = H_CATS.includes(cat) ? cat : 'inactivas';
+    hFiltro = null;
+    hPage = 0;
+    $('hQuery').value = '';
+    document.querySelectorAll('.hCatTab').forEach(b =>
+      b.setAttribute('aria-pressed', String(b.dataset.hcat === hCat))
+    );
+    const meta = H_META[hCat];
+    $('hLinea').innerHTML = meta.linea;
+    if ($('metodoHallazgosTitle')) $('metodoHallazgosTitle').textContent = meta.metodoTitle;
+    if ($('metodoHallazgosBody')) $('metodoHallazgosBody').textContent = meta.metodoBody;
+    if (push) pushUrl('explorador', null, '', 'hallazgos', hCat);
+
+    const loadNote = $('hLoadNote');
+    const body = $('hBody');
+    const my = ++hTicket;
+
+    if (hCache.has(hCat)) {
+      loadNote.hidden = true;
+      loadNote.classList.remove('alert');
+      body.hidden = false;
+      hItems = hCache.get(hCat);
+      [hGroupsA, hGroupsB] = hComputeGroups(hCat, hItems);
+      hRenderAll();
+      return;
+    }
+
+    loadNote.classList.remove('alert');
+    loadNote.replaceChildren(el('span', 'spin'), 'Cargando datos verificados de ' + meta.listTitle.toLowerCase() + '…');
+    loadNote.hidden = false;
+    body.hidden = true;
+    try {
+      const api = window.IndiceBOE;
+      if (!api || typeof api.hallazgos !== 'function') throw new Error('Índice de hallazgos no disponible');
+      const res = await api.hallazgos(hCat);
+      if (my !== hTicket) return;
+      hCache.set(hCat, res.items);
+      hItems = res.items;
+      [hGroupsA, hGroupsB] = hComputeGroups(hCat, hItems);
+      loadNote.hidden = true;
+      body.hidden = false;
+      hRenderAll();
+    } catch (err) {
+      if (my !== hTicket) return;
+      loadNote.classList.add('alert');
+      const retry = el('button', 'retry', 'Reintentar');
+      retry.type = 'button';
+      retry.onclick = () => loadHallazgos(hCat, { push: false });
+      loadNote.replaceChildren(el('span', null, 'No se han podido cargar los hallazgos. '), retry);
+      loadNote.hidden = false;
+      body.hidden = true;
+      console.warn('Hallazgos:', err);
+    }
+  }
+
+  /* ================================================================== *
    * 4. VÍDEO DE FONDO DE PORTADA + REPRODUCTOR MODAL
    * ================================================================== */
   const film = $('film'), player = $('player');
@@ -1389,11 +1879,11 @@
     corteTxt = corte && meses[corte[2] - 1] ? ' a ' + (+corte[3]) + ' ' + meses[corte[2] - 1] + ' ' + corte[1] : '';
 
     initHeroBook();
+    initCorpusInsights();
     initVideo();
     montarBuscador();
 
-    // Controles del explorador: la lista tiene su propio filtro de texto, el selector de
-    // grupo (el mismo filtro que las gráficas) y el tamaño de página
+    // Controles del explorador (Citas vigentes)
     $('query').oninput = () => { page = 0; showList(); };
     $('scope').onchange = e => {
       const [dim, k] = e.target.value.split(':');
@@ -1402,16 +1892,43 @@
     $('pageSize').onchange = e => { pageSize = +e.target.value || 10; page = 0; showList(); };
     $('clearGroup').onclick = () => {
       chooseFilter(null);
-      // El botón desaparece: el foco pasa al título de la lista, sin desplazar
       $('sTitle').focus({ preventScroll: true });
     };
-    // Paginación: solo sube a la lista si su cabecera ha quedado fuera de la vista
     const subirALista = () => {
       const top = $('sources').getBoundingClientRect().top;
       if (top < barHeight) $('sources').scrollIntoView({ behavior: reduce.matches ? 'instant' : 'smooth', block: 'start' });
     };
     $('back').onclick = () => { page = Math.max(0, page - 1); showList(); subirALista(); };
     $('next').onclick = () => { page++; showList(); subirALista(); };
+
+    // Controles del modo Hallazgos dentro del Explorador
+    $('modoCitas').onclick = () => {
+      if (currentModo !== 'citas') entrarExplorador({ push: true });
+    };
+    $('modoHallazgos').onclick = () => {
+      if (currentModo !== 'hallazgos') entrarHallazgos({ cat: hCat, push: true });
+    };
+    document.querySelectorAll('.hCatTab').forEach(b => {
+      b.onclick = () => loadHallazgos(b.dataset.hcat, { push: true });
+    });
+    $('hQuery').oninput = () => { hPage = 0; hRenderList(); };
+    $('hScope').onchange = e => { hFiltro = e.target.value || null; hPage = 0; hRenderAll(); };
+    $('hPageSize').onchange = e => { hPageSize = +e.target.value || 10; hPage = 0; hRenderList(); };
+    $('hClearGroup').onclick = () => { hFiltro = null; hPage = 0; hRenderAll(); $('hListTitle').focus({ preventScroll: true }); };
+    const subirAHLista = () => {
+      const top = $('hSources').getBoundingClientRect().top;
+      if (top < barHeight) $('hSources').scrollIntoView({ behavior: reduce.matches ? 'instant' : 'smooth', block: 'start' });
+    };
+    $('hBack').onclick = () => { hPage = Math.max(0, hPage - 1); hRenderList(); subirAHLista(); };
+    $('hNext').onclick = () => { hPage++; hRenderList(); subirAHLista(); };
+    document.querySelectorAll('[data-abrir-hallazgos]').forEach(link => {
+      link.addEventListener('click', e => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        entrarHallazgos({ cat: link.getAttribute('data-abrir-hallazgos'), push: true });
+      });
+    });
+
     initMetodo();
 
     enlazarSeleccion();
@@ -1463,7 +1980,6 @@
       const st = stateFromUrl();
       lastSearch = location.search;
       if (st.vista === 'explorador') {
-        const target = st.consulta || inicio;
         if (currentVista !== 'explorador') {
           currentVista = 'explorador';
           $('vista-editorial').hidden = true;
@@ -1473,6 +1989,13 @@
           updateNavCurrent();
           window.scrollTo({ top: 0, behavior: 'instant' });
         }
+        if (st.modo === 'hallazgos') {
+          applyExplorerMode('hallazgos');
+          loadHallazgos(st.cat, { push: false });
+          return;
+        }
+        applyExplorerMode('citas');
+        const target = st.consulta || inicio;
         if (same(target, shown())) {
           if (pend || failed) {
             ticket++; clearTimeout(busyTimer); pend = failed = null;
@@ -1501,7 +2024,13 @@
       $('vista-explorador').hidden = false;
       updateBackButtonLabel();
       computeGroups(); renderResultHeader(); renderQueryChart(); showList();
-      load(initial.consulta || inicio, { push: false });
+      if (initial.modo === 'hallazgos') {
+        applyExplorerMode('hallazgos');
+        loadHallazgos(initial.cat, { push: false });
+      } else {
+        applyExplorerMode('citas');
+        load(initial.consulta || inicio, { push: false });
+      }
     } else {
       currentVista = 'editorial';
       $('vista-editorial').hidden = false;

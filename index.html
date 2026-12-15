@@ -105,7 +105,58 @@
   <section class="corpusStrip" aria-label="Corpus analizado">
     <p class="corpusStat"><strong>8.878</strong><span>normas estatales consolidadas, <b>6.865</b> de ellas vigentes</span></p>
     <p class="corpusStat"><strong>296.854</strong><span>referencias explícitas detectadas, no todas resueltas</span></p>
-    <p class="corpusSource">Textos consolidados del BOE a 12 dic 2026. <br>Análisis automático.</p>
+    <p class="corpusSource">Catálogo de legislación estatal consolidada del BOE a 12 dic 2026.<br>No incluye normativa autonómica, local, de la UE ni estatal no consolidada.</p>
+  </section>
+
+  <section class="corpusInsights" id="resumenHallazgos" aria-label="Reparto de las referencias y hallazgos del BOE">
+    <div class="distBlock">
+      <p class="distLead">
+        De las 296.854 referencias explícitas detectadas, <b>171.323</b> parten de normas vigentes y se resolvieron dentro del corpus estatal del BOE: el <b>92,2 %</b> apunta a un precepto (artículo o disposición) vigente.
+        <span class="distSub">Las otras 125.531 no son errores: 48.743 proceden de normas no vigentes (derogadas, anuladas o con vigencia agotada), 31.637 apuntan fuera del corpus estatal (Derecho de la UE, normativa autonómica o textos no consolidados) y 45.151 son citas ambiguas en las que el extractor se abstiene.</span>
+      </p>
+      <div class="distGroups" aria-hidden="true">
+        <div class="distGroup"><span>Resueltas en normas vigentes del BOE</span><b>171.323</b></div>
+        <div class="distGroup muted"><span>Apartadas o fuera del corpus estatal</span><b>125.531</b></div>
+      </div>
+      <div class="distBarsWrap" id="distBarsWrap">
+        <div class="distBar" id="distBarLeft"></div>
+        <div class="distBar" id="distBarRight"></div>
+      </div>
+      <p class="distRead" id="distRead" aria-live="polite">
+        <span><strong>157.960 citas a preceptos vigentes</strong> (92,2 % de las resueltas · 53,2 % del total): conectan un precepto vigente con otro precepto vigente y son las que consulta el Explorador.</span>
+      </p>
+      <div class="distLegend" id="distLegend"></div>
+    </div>
+
+    <div class="findingsHead">
+      <span class="micro">Qué hemos encontrado en las 6.865 normas consolidadas vigentes</span>
+    </div>
+    <div class="findingsStrip">
+      <div class="findCell accent-ochre">
+        <div>
+          <strong class="findNum">12.857</strong>
+          <p class="findTitle">citas a normas o preceptos no vigentes</p>
+          <p class="findDesc">Casi 1 de cada 3 normas vigentes (<b>2.099</b> de 6.865; el <b>30,6 %</b>) contiene citas a normas derogadas, anuladas o con vigencia agotada —como la <em>Ley 30/1992</em>— o a preceptos derogados dentro de una norma vigente. Incluye remisiones, mandatos modificativos y cláusulas derogatorias o transitorias.</p>
+        </div>
+        <a class="findGo" href="?vista=hallazgos&amp;tipo=inactivas" data-abrir-hallazgos="inactivas">Explorar las 12.857 →</a>
+      </div>
+      <div class="findCell accent-blue">
+        <div>
+          <strong class="findNum">854</strong>
+          <p class="findTitle">designaciones de precepto duplicadas en una misma norma</p>
+          <p class="findDesc">En <b>166</b> de las 6.865 normas vigentes (<b>2,4 %</b>): dos o más preceptos activos comparten designación dentro del mismo documento del BOE. En la auditoría, el 96,7 % reflejan el texto oficial (93,3 % documentos compuestos —p. ej., real decreto y reglamento— y 3,3 % erratas de numeración, como dos <em>«disposición adicional 57.ª»</em>; 3,3 % falsos positivos).</p>
+        </div>
+        <a class="findGo" href="?vista=hallazgos&amp;tipo=duplicados" data-abrir-hallazgos="duplicados">Explorar las 854 →</a>
+      </div>
+      <div class="findCell accent-red">
+        <div>
+          <strong class="findNum">506</strong>
+          <p class="findTitle">citas sin precepto localizado (candidatos a revisar)</p>
+          <p class="findDesc">En <b>192</b> normas vigentes (<b>0,17 %</b> de las 296.854 referencias): la designación citada no figura entre los preceptos reconocidos de la norma destino. En la muestra auditada, el <b>10,0 %</b> (6/60) fueron erratas reales del BOE —como el <em>«artículo 26 bis»</em> en la Ley de Sociedades de Capital— y la mayoría falsos positivos del extractor.</p>
+        </div>
+        <a class="findGo" href="?vista=hallazgos&amp;tipo=dangling" data-abrir-hallazgos="dangling">Revisar los 506 →</a>
+      </div>
+    </div>
   </section>
 
   <section id="datos" aria-labelledby="dataTitle" tabindex="-1">
@@ -214,7 +265,7 @@
     <div class="bodyCopy">
       <div>
         <h3>Los textos</h3>
-        <p>Usamos la legislación estatal consolidada del BOE, que integra en cada norma las reformas posteriores. La versión analizada es la del 12 de diciembre de 2026.</p>
+        <p>Analizamos las 8.878 normas de ámbito estatal del catálogo de «Legislación consolidada» del BOE (de 12.507 registros totales), que reúne los textos principales actualizados con sus reformas. Quedan fuera la normativa autonómica, foral, local, de la Unión Europea y las disposiciones estatales que el BOE no consolida. Corte: 12 de diciembre de 2026.</p>
         <a href="#datos">Explorar los datos →</a>
       </div>
       <div>
@@ -229,10 +280,99 @@
       </div>
     </div>
 
+    <div class="auditBlock" id="auditoria" aria-labelledby="auditTitle">
+      <div class="auditHead">
+        <div>
+          <p class="kicker micro">Auditoría manual · 480 casos</p>
+          <h3 class="auditTitle" id="auditTitle">¿Cuánto acierta la lectura <i>automática</i>?</h3>
+        </div>
+        <span class="micro">Muestra reservada · 60 casos por tipo</span>
+      </div>
+      <p class="auditIntro">Detectar citas dentro de prosa jurídica en español no es exacto al 100 %. Para medir la fiabilidad real sin sobreajustar reglas, revisamos a mano <b>480 casos</b> contra el XML oficial del BOE: 240 para depurar el programa y <b>240 reservados</b> en normas de origen distintas para medir el resultado final.</p>
+      <div class="auditTableWrap">
+        <table class="auditTbl">
+          <thead>
+            <tr>
+              <th>Categoría revisada</th>
+              <th>Total</th>
+              <th>Fiabilidad medida</th>
+              <th>IC 95 %</th>
+              <th>Qué significa en la práctica</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="cat">Citas a normas o preceptos no vigentes</td>
+              <td class="num">12.857</td>
+              <td>
+                <div class="miniBar">
+                  <span class="miniTrack"><span class="miniFill" style="width:97.8%"></span><span class="miniDot" style="left:97.8%"></span></span>
+                  <span class="miniVal">97,8 %<small class="miniSub">88,3 % muestra</small></span>
+                </div>
+              </td>
+              <td class="num">[77,8–94,2]*</td>
+              <td class="note">Ponderada; 37/37 en normas no vigentes con precepto y 0 errores de estado de vigencia.</td>
+            </tr>
+            <tr>
+              <td class="cat">Designaciones de precepto duplicadas</td>
+              <td class="num">854</td>
+              <td>
+                <div class="miniBar">
+                  <span class="miniTrack"><span class="miniFill" style="width:96.7%"></span><span class="miniDot" style="left:96.7%"></span></span>
+                  <span class="miniVal">96,7 %</span>
+                </div>
+              </td>
+              <td class="num">[88,6–99,1]</td>
+              <td class="note">Fidelidad al XML del BOE: 93,3 % documentos compuestos (norma aprobatoria + texto) y 3,3 % erratas de rotulación.</td>
+            </tr>
+            <tr>
+              <td class="cat">Citas ambiguas o externas (sin resolver)</td>
+              <td class="num">76.788</td>
+              <td>
+                <div class="miniBar">
+                  <span class="miniTrack"><span class="miniFill" style="width:65%"></span><span class="miniDot" style="left:65%"></span></span>
+                  <span class="miniVal">65,0 %</span>
+                </div>
+              </td>
+              <td class="num">[52,4–75,8]</td>
+              <td class="note">Abstenciones correctas (solo 1,7 % ruido léxico): prefiere abstenerse antes que asignar un destino erróneo.</td>
+            </tr>
+            <tr>
+              <td class="cat">Citas sin precepto localizado (candidatos)</td>
+              <td class="num">506</td>
+              <td>
+                <div class="miniBar warn">
+                  <span class="miniTrack"><span class="miniFill" style="width:10%"></span><span class="miniDot" style="left:10%"></span></span>
+                  <span class="miniVal">10,0 %</span>
+                </div>
+              </td>
+              <td class="num">[4,7–20,1]</td>
+              <td class="note">Erratas reales confirmadas (+8,3 % singularidades XML). Al ser rarísimo (0,17 %), úsese como lista priorizada a revisar.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="auditFoot">*En citas a normas o preceptos no vigentes, el IC 95 % Wilson corresponde a la muestra bruta (53/60 = 88,3 %); el 97,8 % pondera por el peso real de cada estrato. <a target="_blank" rel="noopener" href="https://github.com/QuiqueAlfa/lean-derecho-es/blob/main/VERIFICATION.md">Ver auditoría completa ↗</a></p>
+
+      <div class="leanBox">
+        <span class="micro">Y qué demuestra exactamente Lean 4</span>
+        <p class="leanDesc">Una vez extraídas las citas, <b>Lean 4</b> demuestra matemáticamente las propiedades del modelo (si el precepto citado existe, está vigente o tiene designación duplicada), sin depender de la confianza en el código de comprobación.</p>
+        <div class="leanStrip">
+          <div class="leanStats">
+            <span><b>62.684</b> comprobaciones demostradas</span>
+            <span><b>2.603</b> teoremas</span>
+            <span><b>1.776</b> módulos</span>
+            <span><b>&lt; 1 s</b> <a target="_blank" rel="noopener" href="https://github.com/QuiqueAlfa/lean-derecho-es#5-linter-de-proyectos-de-ley-toolslint_proyectopy">comprobador de reformas (CLI) ↗</a></span>
+          </div>
+          <span class="leanBadge">Sin atajos de demostración · 0 sorry · 0 axiom · 0 native_decide</span>
+        </div>
+      </div>
+    </div>
+
     <details id="stories" class="info">
       <summary>Dos hallazgos en el BOE</summary>
-      <p><strong>Una cita sin destino.</strong> El artículo 20 bis de la Ley de Sociedades de Capital menciona un artículo 26 bis que no aparece en esa ley en el texto analizado. <a href="https://www.boe.es/buscar/act.php?id=BOE-A-2010-10544#a2-3" target="_blank" rel="noopener">Leer la referencia ↗</a></p>
-      <p><strong>Dos disposiciones con el mismo número.</strong> En la Ley de Contratos del Sector Público aparecen dos disposiciones adicionales consecutivas con el rótulo «quincuagésima séptima». <a href="https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902#da-57" target="_blank" rel="noopener">Ver las disposiciones ↗</a></p>
+      <p><strong>Una cita sin precepto localizado.</strong> El artículo 20 bis de la Ley de Sociedades de Capital menciona un artículo 26 bis que no aparece en esa ley en el texto analizado. <a href="https://www.boe.es/buscar/act.php?id=BOE-A-2010-10544#a2-3" target="_blank" rel="noopener">Leer la referencia ↗</a> · <a href="?vista=hallazgos&amp;tipo=dangling" data-abrir-hallazgos="dangling">Ver los 506 candidatos →</a></p>
+      <p><strong>Dos disposiciones con idéntica designación.</strong> En la Ley de Contratos del Sector Público aparecen dos disposiciones adicionales consecutivas con el rótulo «quincuagésima séptima». <a href="https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902#da-57" target="_blank" rel="noopener">Ver las disposiciones ↗</a> · <a href="?vista=hallazgos&amp;tipo=duplicados" data-abrir-hallazgos="duplicados">Ver los 854 casos →</a></p>
     </details>
   </section>
 
@@ -247,6 +387,10 @@
   <div class="expBar">
     <button type="button" id="volverEditorial" class="backBtn">← Portada</button>
     <h1 id="expTitle" class="expTitle" tabindex="-1">Explorador de citas</h1>
+    <div class="expMode" role="group" aria-label="Modo del explorador">
+      <button type="button" id="modoCitas" aria-pressed="true">Citas vigentes</button>
+      <button type="button" id="modoHallazgos" aria-pressed="false">Hallazgos del BOE</button>
+    </div>
   </div>
 
   <div id="resultado" class="resSheet">
@@ -357,6 +501,92 @@
     </div>
   </div>
 
+  <!-- MODO 2 DEL EXPLORADOR: HALLAZGOS DEL BOE (inactivas, duplicados, sin destino) -->
+  <div id="hallazgosPanel" class="resSheet" hidden>
+    <section class="filtros hFiltros" id="hFiltros" aria-label="Tipo de hallazgo">
+      <div class="hCatTabs" role="group" aria-label="Elegir qué hallazgos consultar">
+        <button type="button" class="hCatTab" data-hcat="inactivas" aria-pressed="true">
+          <span>Citas a normas o preceptos no vigentes</span><b>12.857</b>
+        </button>
+        <button type="button" class="hCatTab" data-hcat="duplicados" aria-pressed="false">
+          <span>Designaciones duplicadas</span><b>854</b>
+        </button>
+        <button type="button" class="hCatTab" data-hcat="dangling" aria-pressed="false">
+          <span>Sin precepto localizado</span><b>506</b>
+        </button>
+      </div>
+      <p class="hLinea" id="hLinea"></p>
+      <p class="loadNote" id="hLoadNote" hidden></p>
+    </section>
+
+    <div class="resBody" id="hBody">
+      <section class="resCharts" id="hGrafico" aria-labelledby="hChartsTitle">
+        <h2 class="vh" id="hChartsTitle">Distribución de los hallazgos</h2>
+        <div class="chartPair" id="hChartPair">
+          <figure class="inkChart" id="hChartA">
+            <figcaption class="chartTop">
+              <h3 class="chartHeading" id="hTitleA"></h3>
+              <p class="chartSub" id="hSubA"></p>
+            </figcaption>
+            <div class="inkRows" id="hRowsA" role="group" aria-labelledby="hTitleA"></div>
+            <div class="inkScale" aria-hidden="true">
+              <span class="t0">0</span><span class="t50">50 %</span><span class="t100">100 %</span>
+            </div>
+            <p class="inkUnit" id="hUnitA"></p>
+            <p class="insight" id="hInsightA"></p>
+          </figure>
+          <figure class="inkChart" id="hChartB">
+            <figcaption class="chartTop">
+              <h3 class="chartHeading" id="hTitleB"></h3>
+              <p class="chartSub" id="hSubB"></p>
+            </figcaption>
+            <div class="inkRows" id="hRowsB" role="group" aria-labelledby="hTitleB"></div>
+            <div class="inkScale" aria-hidden="true">
+              <span class="t0">0</span><span class="t50">50 %</span><span class="t100">100 %</span>
+            </div>
+            <p class="inkUnit" id="hUnitB"></p>
+            <p class="insight" id="hInsightB"></p>
+          </figure>
+        </div>
+        <p class="chartHint" id="hChartHint">Pulsa un grupo de cualquiera de las dos gráficas para filtrar la lista.</p>
+      </section>
+
+      <section class="resSources" id="hSources" aria-labelledby="hListTitle">
+        <div class="sourcesHead">
+          <h2 id="hListTitle" class="sourcesTitle" tabindex="-1">Listado completo</h2>
+          <p id="hSubset" class="sourcesDesc" aria-live="polite"></p>
+        </div>
+        <div class="filterState" id="hFilterState" hidden>
+          <p class="filterText"><span class="filterKind" id="hFilterKind"></span> <span id="hFilterDesc"></span></p>
+          <button type="button" id="hClearGroup" class="clearFilterBtn">Quitar filtro <span aria-hidden="true">×</span></button>
+        </div>
+        <div class="hTools" role="group" aria-label="Filtrar este listado">
+          <label class="find">
+            <span class="toolCap">Filtrar el listado</span>
+            <span class="findBox">
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 3.5h15l-5.8 6.9v5.4l-3.4 1.8v-7.2Z"/></svg>
+              <input id="hQuery" type="search" placeholder="Nombre de la norma, artículo o texto de la cita" autocomplete="off">
+            </span>
+          </label>
+          <label class="select">
+            <span class="toolCap">Grupo</span>
+            <span class="selectBox"><select id="hScope"></select></span>
+          </label>
+          <label class="select pageSize">
+            <span class="toolCap">Por página</span>
+            <span class="selectBox"><select id="hPageSize"><option value="10" selected>10 casos</option><option value="25">25 casos</option><option value="50">50 casos</option></select></span>
+          </label>
+        </div>
+        <div id="hList" class="list"></div>
+        <nav class="row pager" id="hPager" aria-label="Páginas del listado">
+          <button type="button" id="hBack">← Anterior</button>
+          <span id="hPosition" aria-live="polite"></span>
+          <button type="button" id="hNext">Siguiente →</button>
+        </nav>
+      </section>
+    </div>
+  </div>
+
   <!-- Acceso fijo y discreto al método: franja fina pegada al borde inferior que se
        despliega hacia arriba. En su sitio natural queda justo encima del pie. -->
   <div class="metodoDock" id="metodoDock">
@@ -367,13 +597,19 @@
       <span class="metodoNota">Citas explícitas · BOE a 12 dic 2026</span>
     </div>
     <div class="metodoPanel" id="metodoPanel" role="region" aria-labelledby="metodoBtn" hidden>
-      <div class="metodoInner">
+      <div class="metodoInner" id="metodoCitas">
         <h2 class="metodoTitle">Cómo se cuentan las citas</h2>
         <p>Se cuentan las citas explícitas que el programa detectó en el texto de las normas y que llevan a un artículo o disposición vigente. Solo se incluyen las que proceden de normas y preceptos vigentes en el BOE a 12 de diciembre de 2026.</p>
-        <p>Cada aparición cuenta, aunque una norma cite varias veces el mismo precepto. Las citas desde otros preceptos de la propia norma se suman al total y se muestran aparte. Las que salen del mismo precepto consultado no se cuentan. Si una norma tiene varios preceptos vigentes con el mismo número, no se muestra recuento, porque las citas no indican a cuál se refieren.</p>
+        <p>Cada aparición cuenta, aunque una norma cite varias veces el mismo precepto. Las citas desde otros preceptos de la propia norma se suman al total y se muestran aparte. Las que salen del mismo precepto consultado no se cuentan. Si una norma tiene varios preceptos vigentes con la misma designación, no se muestra recuento, porque las citas no indican a cuál se refieren.</p>
         <p>La gráfica por tipo de norma suma citas y agrupa las normas por rango. Si hay más de tres rangos, los menos frecuentes se reúnen en «Otras normas». La gráfica por frecuencia cuenta normas según cuántas veces citan el precepto, incluida la propia norma si se cita a sí misma. Las dos filtran la misma lista; elegir un grupo sustituye el filtro anterior. Los gráficos de Datos cuentan normas en lugar de citas, como explica su método.</p>
         <p>Cada cita muestra el fragmento breve que guardó el programa, desde la mención. No es el texto completo del precepto. Los puntos suspensivos marcan dónde se corta. Pegados a una palabra («Constitu…»), esa palabra puede estar incompleta. Separados, se omite lo que sigue. No se completa ni se reescribe ningún texto.</p>
         <p>La detección es automática: el programa busca menciones explícitas y puede omitir citas o resolver mal alguna. Lean 4 comprueba propiedades del modelo de citas ya extraído, como que el artículo citado exista y siga vigente, pero no que cada cita se haya leído bien ni sus efectos jurídicos.</p>
+      </div>
+      <div class="metodoInner" id="metodoHallazgos" hidden>
+        <h2 class="metodoTitle" id="metodoHallazgosTitle">Cómo leer estos hallazgos</h2>
+        <p id="metodoHallazgosBody"></p>
+        <p>La precisión se midió revisando a mano 480 casos frente al XML oficial del BOE (240 para ajustar el extractor y 240 reservados en normas de origen distintas). Lean 4 demuestra que cada caso cumple exactamente su predicado sobre el modelo extraído, sin atajos (0 sorry, 0 axiom, 0 native_decide), pero no decide su validez jurídica.</p>
+        <p><a target="_blank" rel="noopener" href="https://github.com/QuiqueAlfa/lean-derecho-es/blob/main/VERIFICATION.md">Consultar la metodología y auditoría completa ↗</a></p>
       </div>
     </div>
   </div>
